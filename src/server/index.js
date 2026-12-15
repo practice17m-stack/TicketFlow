@@ -2,6 +2,7 @@ import http from "node:http";
 import { validateTicketInput } from "./models/ticket.js";
 import {
   createTicket,
+  deleteTicket,
   getTickets,
   updateTicket,
 } from "./repositories/ticketRepository.js";
@@ -12,7 +13,7 @@ function sendJson(response, statusCode, body) {
   response.writeHead(statusCode, {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Content-Type": "application/json; charset=utf-8",
   });
   response.end(JSON.stringify(body));
@@ -121,6 +122,25 @@ const server = http.createServer(async (request, response) => {
       console.error(error);
       sendJson(response, 502, {
         error: "Не вдалося оновити заявку.",
+      });
+    }
+    return;
+  }
+
+  if (request.method === "DELETE" && updateMatch) {
+    try {
+      const deleted = await deleteTicket(updateMatch[1]);
+
+      if (!deleted) {
+        sendJson(response, 404, { error: "Заявку не знайдено." });
+        return;
+      }
+
+      sendJson(response, 204, {});
+    } catch (error) {
+      console.error(error);
+      sendJson(response, 502, {
+        error: "Не вдалося видалити заявку.",
       });
     }
     return;

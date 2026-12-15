@@ -47,6 +47,10 @@ li form > div {
   gap: 0.75rem;
 }
 
+li > button + button {
+  margin-left: 0.75rem;
+}
+
 ul {
   list-style: none;
   padding: 0;

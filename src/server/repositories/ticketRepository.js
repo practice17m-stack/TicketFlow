@@ -70,6 +70,17 @@ export async function updateTicket(id, input) {
   return new Ticket(rows[0]);
 }
 
+export async function deleteTicket(id) {
+  const rows = await request(`Tickets?Id=eq.${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: {
+      Prefer: "return=representation",
+    },
+  });
+
+  return rows.length > 0;
+}
+
 export async function getTickets() {
   const rows = await request("Tickets?select=Id,Title,Description,Status&order=Id.desc");
   return sortTicketsByStatusAndNewest(rows.map((row) => new Ticket(row)));

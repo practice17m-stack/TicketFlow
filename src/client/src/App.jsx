@@ -16,6 +16,7 @@ function App() {
   const [editDescription, setEditDescription] = useState("");
   const [editStatus, setEditStatus] = useState("нова");
   const [isUpdating, setIsUpdating] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
 
   async function loadTickets() {
     const response = await fetch(`${apiUrl}/api/tickets`);
@@ -44,6 +45,68 @@ function App() {
       .catch((fetchError) => setError(fetchError.message));
   }, []);
 
+  function startEditing(ticket) {
+    setError("");
+    setEditingId(ticket.Id);
+    setEditTitle(ticket.Title);
+    setEditDescription(ticket.Description);
+    setEditStatus(ticket.Status);
+  }
+
+  async function handleUpdate(event) {
+    event.preventDefault();
+    setError("");
+    setIsUpdating(true);
+
+    try {
+      const response = await fetch(`${apiUrl}/api/tickets/${editingId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          Title: editTitle,
+          Description: editDescription,
+          Status: editStatus,
+        }),
+      });
+      const body = await response.json();
+
+      if (!response.ok) {
+        throw new Error(body.error ?? "Не вдалося оновити заявку.");
+      }
+
+      await loadTickets();
+      setEditingId(null);
+    } catch (updateError) {
+      setError(updateError.message);
+    } finally {
+      setIsUpdating(false);
+    }
+  }
+
+  async function handleDelete(id) {
+    setError("");
+    setDeletingId(id);
+
+    try {
+      const response = await fetch(`${apiUrl}/api/tickets/${id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(body.error ?? "Не вдалося видалити заявку.");
+      }
+
+      await loadTickets();
+    } catch (deleteError) {
+      setError(deleteError.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
@@ -65,46 +128,6 @@ function App() {
 
       if (!response.ok) {
         throw new Error(body.error ?? "Не вдалося створити заявку.");
-      }
-
-      function startEditing(ticket) {
-        setError("");
-        setEditingId(ticket.Id);
-        setEditTitle(ticket.Title);
-        setEditDescription(ticket.Description);
-        setEditStatus(ticket.Status);
-      }
-
-      async function handleUpdate(event) {
-        event.preventDefault();
-        setError("");
-        setIsUpdating(true);
-
-        try {
-          const response = await fetch(`${apiUrl}/api/tickets/${editingId}`, {
-            method: "PATCH",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              Title: editTitle,
-              Description: editDescription,
-              Status: editStatus,
-            }),
-          });
-          const body = await response.json();
-
-          if (!response.ok) {
-            throw new Error(body.error ?? "Не вдалося оновити заявку.");
-          }
-
-          await loadTickets();
-          setEditingId(null);
-        } catch (updateError) {
-          setError(updateError.message);
-        } finally {
-          setIsUpdating(false);
-        }
       }
 
       await loadTickets();
@@ -220,6 +243,15 @@ function App() {
                     <p>Статус: {ticket.Status}</p>
                     <button type="button" onClick={() => startEditing(ticket)}>
                       Редагувати
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(ticket.Id)}
+                      disabled={deletingId === ticket.Id}
+                    >
+                      {deletingId === ticket.Id
+                        ? "Видалення..."
+                        : "Видалити"}
                     </button>
                   </>
                 )}

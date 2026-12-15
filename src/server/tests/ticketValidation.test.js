@@ -40,6 +40,20 @@ test("rejects an unsupported status", () => {
   assert.match(result.errors.join(" "), /Статус має бути одним/);
 });
 
+test("accepts valid updated ticket fields", () => {
+  const result = validateTicketInput({
+    Title: "Оновлена назва",
+    Description: "Оновлений опис",
+    Status: "в роботі",
+  });
+
+  assert.deepEqual(result.value, {
+    Title: "Оновлена назва",
+    Description: "Оновлений опис",
+    Status: "в роботі",
+  });
+});
+
 test("defines all supported statuses", () => {
   assert.deepEqual(TICKET_STATUSES, ["нова", "в роботі", "вирішена"]);
 });

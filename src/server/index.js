@@ -3,6 +3,7 @@ import { validateTicketInput } from "./models/ticket.js";
 import {
   createTicket,
   getTickets,
+  updateTicket,
 } from "./repositories/ticketRepository.js";
 
 const port = Number(process.env.PORT) || 3001;
@@ -11,7 +12,7 @@ function sendJson(response, statusCode, body) {
   response.writeHead(statusCode, {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     "Content-Type": "application/json; charset=utf-8",
   });
   response.end(JSON.stringify(body));
@@ -83,6 +84,43 @@ const server = http.createServer(async (request, response) => {
       console.error(error);
       sendJson(response, 502, {
         error: "Не вдалося створити заявку.",
+      });
+    }
+    return;
+  }
+
+  const updateMatch = request.url?.match(/^\/api\/tickets\/([1-9]\d*)$/);
+
+  if (request.method === "PATCH" && updateMatch) {
+    let input;
+
+    try {
+      input = await readJson(request);
+    } catch (error) {
+      sendJson(response, 400, { error: error.message });
+      return;
+    }
+
+    const validation = validateTicketInput(input);
+
+    if (validation.errors) {
+      sendJson(response, 400, { error: validation.errors.join(" ") });
+      return;
+    }
+
+    try {
+      const ticket = await updateTicket(updateMatch[1], validation.value);
+
+      if (!ticket) {
+        sendJson(response, 404, { error: "Заявку не знайдено." });
+        return;
+      }
+
+      sendJson(response, 200, ticket);
+    } catch (error) {
+      console.error(error);
+      sendJson(response, 502, {
+        error: "Не вдалося оновити заявку.",
       });
     }
     return;

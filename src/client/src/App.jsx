@@ -11,6 +11,11 @@ function App() {
   const [status, setStatus] = useState("нова");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editStatus, setEditStatus] = useState("нова");
+  const [isUpdating, setIsUpdating] = useState(false);
 
   async function loadTickets() {
     const response = await fetch(`${apiUrl}/api/tickets`);
@@ -60,6 +65,46 @@ function App() {
 
       if (!response.ok) {
         throw new Error(body.error ?? "Не вдалося створити заявку.");
+      }
+
+      function startEditing(ticket) {
+        setError("");
+        setEditingId(ticket.Id);
+        setEditTitle(ticket.Title);
+        setEditDescription(ticket.Description);
+        setEditStatus(ticket.Status);
+      }
+
+      async function handleUpdate(event) {
+        event.preventDefault();
+        setError("");
+        setIsUpdating(true);
+
+        try {
+          const response = await fetch(`${apiUrl}/api/tickets/${editingId}`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              Title: editTitle,
+              Description: editDescription,
+              Status: editStatus,
+            }),
+          });
+          const body = await response.json();
+
+          if (!response.ok) {
+            throw new Error(body.error ?? "Не вдалося оновити заявку.");
+          }
+
+          await loadTickets();
+          setEditingId(null);
+        } catch (updateError) {
+          setError(updateError.message);
+        } finally {
+          setIsUpdating(false);
+        }
       }
 
       await loadTickets();
@@ -124,9 +169,60 @@ function App() {
           <ul>
             {tickets.map((ticket) => (
               <li key={ticket.Id}>
-                <h3>{ticket.Title}</h3>
-                <p>{ticket.Description || "Опис відсутній."}</p>
-                <p>Статус: {ticket.Status}</p>
+                {editingId === ticket.Id ? (
+                  <form onSubmit={handleUpdate}>
+                    <label htmlFor={`edit-title-${ticket.Id}`}>Назва</label>
+                    <input
+                      id={`edit-title-${ticket.Id}`}
+                      value={editTitle}
+                      onChange={(event) => setEditTitle(event.target.value)}
+                    />
+
+                    <label htmlFor={`edit-description-${ticket.Id}`}>Опис</label>
+                    <textarea
+                      id={`edit-description-${ticket.Id}`}
+                      value={editDescription}
+                      onChange={(event) =>
+                        setEditDescription(event.target.value)
+                      }
+                    />
+
+                    <label htmlFor={`edit-status-${ticket.Id}`}>Статус</label>
+                    <select
+                      id={`edit-status-${ticket.Id}`}
+                      value={editStatus}
+                      onChange={(event) => setEditStatus(event.target.value)}
+                    >
+                      {statuses.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div>
+                      <button type="submit" disabled={isUpdating}>
+                        {isUpdating ? "Збереження..." : "Зберегти"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        disabled={isUpdating}
+                      >
+                        Скасувати
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <h3>{ticket.Title}</h3>
+                    <p>{ticket.Description || "Опис відсутній."}</p>
+                    <p>Статус: {ticket.Status}</p>
+                    <button type="button" onClick={() => startEditing(ticket)}>
+                      Редагувати
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>

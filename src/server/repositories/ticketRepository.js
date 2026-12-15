@@ -54,6 +54,22 @@ export async function createTicket(input) {
   return new Ticket(rows[0]);
 }
 
+export async function updateTicket(id, input) {
+  const rows = await request(`Tickets?Id=eq.${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: {
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify(input),
+  });
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  return new Ticket(rows[0]);
+}
+
 export async function getTickets() {
   const rows = await request("Tickets?select=Id,Title,Description,Status&order=Id.desc");
   return sortTicketsByStatusAndNewest(rows.map((row) => new Ticket(row)));

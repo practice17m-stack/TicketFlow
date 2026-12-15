@@ -22,4 +22,25 @@
 - AI service: визначимо на 4 дні
 
 ## How to run
-Will be added later.
+From the repository root:
+
+```bash
+cd src
+npm install
+```
+
+Start the server and client in separate terminals:
+
+```bash
+npm run dev:server
+npm run dev:client
+```
+
+The client is available at `http://localhost:5173`, and the server health endpoint is
+available at `http://localhost:3001/api/health`.
+
+To build the client:
+
+```bash
+npm run build
+```

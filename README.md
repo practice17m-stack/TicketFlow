@@ -44,3 +44,9 @@ To build the client:
 ```bash
 npm run build
 ```
+
+## Database migration
+
+The initial Ticket table is defined in
+`src/supabase/migrations/20261215203000_create_tickets.sql`. Apply it to the
+Supabase project through the Supabase SQL editor or the Supabase CLI.

@@ -3,6 +3,47 @@ import {
   Ticket,
 } from "../models/ticket.js";
 
+const initialInMemoryTickets = [
+  {
+    Id: 1,
+    Title: "Не надходять листи з підтвердженням",
+    Description: "Після реєстрації користувач не отримує лист із підтвердженням.",
+    Status: "нова",
+  },
+  {
+    Id: 2,
+    Title: "Помилка входу до облікового запису",
+    Description: "Користувач бачить помилку 401 після введення правильного пароля.",
+    Status: "в роботі",
+  },
+  {
+    Id: 3,
+    Title: "Зникла кнопка експорту звіту",
+    Description: "Кнопка експорту не відображається у мобільній версії браузера.",
+    Status: "вирішена",
+  },
+  {
+    Id: 4,
+    Title: "Повільне завантаження списку заявок",
+    Description: "Список заявок завантажується довше ніж 10 секунд.",
+    Status: "нова",
+  },
+];
+
+const inMemoryTickets = new Map(
+  initialInMemoryTickets.map((ticket) => [
+    String(ticket.Id),
+    new Ticket(ticket),
+  ]),
+);
+let nextTicketId = initialInMemoryTickets.length + 1;
+
+function isSupabaseConfigured() {
+  return Boolean(
+    process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY,
+  );
+}
+
 function getSupabaseConfig() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -43,6 +84,16 @@ async function request(path, options = {}) {
 }
 
 export async function createTicket(input) {
+  if (!isSupabaseConfigured()) {
+    const ticket = new Ticket({
+      Id: nextTicketId++,
+      ...input,
+    });
+
+    inMemoryTickets.set(String(ticket.Id), ticket);
+    return ticket;
+  }
+
   const rows = await request("Tickets", {
     method: "POST",
     headers: {
@@ -55,6 +106,23 @@ export async function createTicket(input) {
 }
 
 export async function updateTicket(id, input) {
+  if (!isSupabaseConfigured()) {
+    const key = String(id);
+    const existingTicket = inMemoryTickets.get(key);
+
+    if (!existingTicket) {
+      return null;
+    }
+
+    const ticket = new Ticket({
+      Id: existingTicket.Id,
+      ...input,
+    });
+
+    inMemoryTickets.set(key, ticket);
+    return ticket;
+  }
+
   const rows = await request(`Tickets?Id=eq.${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: {
@@ -71,6 +139,10 @@ export async function updateTicket(id, input) {
 }
 
 export async function deleteTicket(id) {
+  if (!isSupabaseConfigured()) {
+    return inMemoryTickets.delete(String(id));
+  }
+
   const rows = await request(`Tickets?Id=eq.${encodeURIComponent(id)}`, {
     method: "DELETE",
     headers: {
@@ -82,6 +154,10 @@ export async function deleteTicket(id) {
 }
 
 export async function getTickets() {
+  if (!isSupabaseConfigured()) {
+    return sortTicketsByStatusAndNewest([...inMemoryTickets.values()]);
+  }
+
   const rows = await request("Tickets?select=Id,Title,Description,Status&order=Id.desc");
   return sortTicketsByStatusAndNewest(rows.map((row) => new Ticket(row)));
 }

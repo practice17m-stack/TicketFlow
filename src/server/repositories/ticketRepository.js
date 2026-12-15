@@ -1,4 +1,7 @@
-import { Ticket } from "../models/ticket.js";
+import {
+  sortTicketsByStatusAndNewest,
+  Ticket,
+} from "../models/ticket.js";
 
 function getSupabaseConfig() {
   const url = process.env.SUPABASE_URL;
@@ -53,5 +56,5 @@ export async function createTicket(input) {
 
 export async function getTickets() {
   const rows = await request("Tickets?select=Id,Title,Description,Status&order=Id.desc");
-  return rows.map((row) => new Ticket(row));
+  return sortTicketsByStatusAndNewest(rows.map((row) => new Ticket(row)));
 }

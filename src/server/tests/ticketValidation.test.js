@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  sortTicketsByStatusAndNewest,
   TICKET_STATUSES,
   validateTicketInput,
 } from "../models/ticket.js";
@@ -41,4 +42,19 @@ test("rejects an unsupported status", () => {
 
 test("defines all supported statuses", () => {
   assert.deepEqual(TICKET_STATUSES, ["нова", "в роботі", "вирішена"]);
+});
+
+test("sorts tickets by status and newest first", () => {
+  const tickets = [
+    { Id: 1, Status: "нова" },
+    { Id: 3, Status: "вирішена" },
+    { Id: 4, Status: "в роботі" },
+    { Id: 5, Status: "нова" },
+    { Id: 2, Status: "в роботі" },
+  ];
+
+  assert.deepEqual(
+    sortTicketsByStatusAndNewest(tickets).map(({ Id }) => Id),
+    [5, 1, 4, 2, 3],
+  );
 });

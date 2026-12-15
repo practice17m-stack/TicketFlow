@@ -12,6 +12,16 @@ function App() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  async function loadTickets() {
+    const response = await fetch(`${apiUrl}/api/tickets`);
+
+    if (!response.ok) {
+      throw new Error("Не вдалося завантажити заявки.");
+    }
+
+    setTickets(await response.json());
+  }
+
   useEffect(() => {
     fetch(`${apiUrl}/api/health`)
       .then((response) => {
@@ -25,14 +35,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    fetch(`${apiUrl}/api/tickets`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Не вдалося завантажити заявки.");
-        }
-        return response.json();
-      })
-      .then(setTickets)
+    loadTickets()
       .catch((fetchError) => setError(fetchError.message));
   }, []);
 
@@ -59,7 +62,7 @@ function App() {
         throw new Error(body.error ?? "Не вдалося створити заявку.");
       }
 
-      setTickets((currentTickets) => [body, ...currentTickets]);
+      await loadTickets();
       setTitle("");
       setDescription("");
       setStatus("нова");

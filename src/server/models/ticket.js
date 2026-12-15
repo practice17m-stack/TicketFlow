@@ -9,6 +9,23 @@ export class Ticket {
 
 export const TICKET_STATUSES = Object.freeze(["нова", "в роботі", "вирішена"]);
 
+export function sortTicketsByStatusAndNewest(tickets) {
+  const statusOrder = new Map(
+    TICKET_STATUSES.map((status, index) => [status, index]),
+  );
+
+  return [...tickets].sort((first, second) => {
+    const statusDifference =
+      statusOrder.get(first.Status) - statusOrder.get(second.Status);
+
+    if (statusDifference !== 0) {
+      return statusDifference;
+    }
+
+    return Number(second.Id) - Number(first.Id);
+  });
+}
+
 export function validateTicketInput(input) {
   const title = typeof input?.Title === "string" ? input.Title.trim() : "";
   const description =

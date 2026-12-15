@@ -50,3 +50,7 @@ npm run build
 The initial Ticket table is defined in
 `src/supabase/migrations/20261215203000_create_tickets.sql`. Apply it to the
 Supabase project through the Supabase SQL editor or the Supabase CLI.
+
+Copy `src/.env.example` to `src/.env` and set `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` before starting the server. The service role key is
+only used by the Node.js server and must not be exposed to the React client.

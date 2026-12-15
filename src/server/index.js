@@ -1,19 +1,94 @@
 import http from "node:http";
+import { validateTicketInput } from "./models/ticket.js";
+import {
+  createTicket,
+  getTickets,
+} from "./repositories/ticketRepository.js";
 
 const port = Number(process.env.PORT) || 3001;
 
-const server = http.createServer((request, response) => {
-  response.setHeader("Access-Control-Allow-Origin", "*");
-  response.setHeader("Content-Type", "application/json; charset=utf-8");
+function sendJson(response, statusCode, body) {
+  response.writeHead(statusCode, {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Content-Type": "application/json; charset=utf-8",
+  });
+  response.end(JSON.stringify(body));
+}
 
-  if (request.method === "GET" && request.url === "/api/health") {
-    response.writeHead(200);
-    response.end(JSON.stringify({ status: "ok" }));
+async function readJson(request) {
+  let body = "";
+
+  for await (const chunk of request) {
+    body += chunk;
+
+    if (body.length > 1_000_000) {
+      throw new Error("Request body is too large.");
+    }
+  }
+
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new Error("Request body must contain valid JSON.");
+  }
+}
+
+const server = http.createServer(async (request, response) => {
+  if (request.method === "OPTIONS") {
+    sendJson(response, 204, {});
     return;
   }
 
-  response.writeHead(404);
-  response.end(JSON.stringify({ error: "Not found" }));
+  if (request.method === "GET" && request.url === "/api/health") {
+    sendJson(response, 200, { status: "ok" });
+    return;
+  }
+
+  if (request.method === "GET" && request.url === "/api/tickets") {
+    try {
+      const tickets = await getTickets();
+      sendJson(response, 200, tickets);
+    } catch (error) {
+      console.error(error);
+      sendJson(response, 502, {
+        error: "Не вдалося завантажити заявки.",
+      });
+    }
+    return;
+  }
+
+  if (request.method === "POST" && request.url === "/api/tickets") {
+    let input;
+
+    try {
+      input = await readJson(request);
+    } catch (error) {
+      sendJson(response, 400, { error: error.message });
+      return;
+    }
+
+    const validation = validateTicketInput(input);
+
+    if (validation.errors) {
+      sendJson(response, 400, { error: validation.errors.join(" ") });
+      return;
+    }
+
+    try {
+      const ticket = await createTicket(validation.value);
+      sendJson(response, 201, ticket);
+    } catch (error) {
+      console.error(error);
+      sendJson(response, 502, {
+        error: "Не вдалося створити заявку.",
+      });
+    }
+    return;
+  }
+
+  sendJson(response, 404, { error: "Not found" });
 });
 
 server.listen(port, () => {

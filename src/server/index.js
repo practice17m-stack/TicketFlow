@@ -1,5 +1,8 @@
 import http from "node:http";
-import { validateTicketInput } from "./models/ticket.js";
+import {
+  TICKET_STATUSES,
+  validateTicketInput,
+} from "./models/ticket.js";
 import {
   createTicket,
   deleteTicket,
@@ -59,6 +62,11 @@ const server = http.createServer(async (request, response) => {
 
   if (request.method === "GET" && request.url === "/api/health") {
     sendJson(request, response, 200, { status: "ok" });
+    return;
+  }
+
+  if (request.method === "GET" && request.url === "/api/ticket-statuses") {
+    sendJson(request, response, 200, [...TICKET_STATUSES]);
     return;
   }
 

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
 const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
-const statuses = ["нова", "в роботі", "вирішена"];
 
 async function readResponseJson(response, fallbackMessage) {
   const text = await response.text();
@@ -20,6 +19,7 @@ async function readResponseJson(response, fallbackMessage) {
 function App() {
   const [serverStatus, setServerStatus] = useState("Перевірка...");
   const [tickets, setTickets] = useState([]);
+  const [statuses, setStatuses] = useState([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("нова");
@@ -58,6 +58,22 @@ function App() {
 
   useEffect(() => {
     loadTickets()
+      .catch((fetchError) => setError(fetchError.message));
+  }, []);
+
+  useEffect(() => {
+    fetch(`${apiUrl}/api/ticket-statuses`)
+      .then((response) => readResponseJson(
+        response,
+        "Не вдалося завантажити статуси заявок.",
+      ))
+      .then((availableStatuses) => {
+        setStatuses(availableStatuses);
+        if (availableStatuses.length > 0) {
+          setStatus(availableStatuses[0]);
+          setEditStatus(availableStatuses[0]);
+        }
+      })
       .catch((fetchError) => setError(fetchError.message));
   }, []);
 

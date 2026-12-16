@@ -1,12 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  TICKET_CATEGORIES,
+  TICKET_PRIORITIES,
+} from "../models/ticket.js";
 
 const DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434";
 const DEFAULT_OLLAMA_CHAT_MODEL = "qwen3:4b-instruct";
 const OLLAMA_TIMEOUT_MS = 150_000;
-const CATEGORY_VALUES = ["auth", "billing", "bug", "feature", "general"];
-const PRIORITY_VALUES = ["low", "medium", "high"];
 const SYSTEM_PROMPT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../prompts/ai1-system.txt",
@@ -15,8 +17,8 @@ const SYSTEM_PROMPT_PATH = resolve(
 const classificationSchema = {
   type: "object",
   properties: {
-    category: { type: "string", enum: CATEGORY_VALUES },
-    priority: { type: "string", enum: PRIORITY_VALUES },
+    category: { type: "string", enum: TICKET_CATEGORIES },
+    priority: { type: "string", enum: TICKET_PRIORITIES },
   },
   required: ["category", "priority"],
   additionalProperties: false,
@@ -53,8 +55,8 @@ function validateClassification(value) {
     value !== null &&
     typeof value === "object" &&
     !Array.isArray(value) &&
-    CATEGORY_VALUES.includes(value.category) &&
-    PRIORITY_VALUES.includes(value.priority)
+    TICKET_CATEGORIES.includes(value.category) &&
+    TICKET_PRIORITIES.includes(value.priority)
   );
 }
 

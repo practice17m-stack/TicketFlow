@@ -17,6 +17,8 @@ test("accepts valid ticket input", () => {
     Title: "Не працює вход",
     Description: "Помилка авторизації",
     Status: "нова",
+    Category: "general",
+    Priority: "low",
   });
 });
 
@@ -80,13 +82,30 @@ test("accepts valid updated ticket fields", () => {
     Title: "Оновлена назва",
     Description: "Оновлений опис",
     Status: "в роботі",
+    Category: "bug",
+    Priority: "high",
   });
 
   assert.deepEqual(result.value, {
     Title: "Оновлена назва",
     Description: "Оновлений опис",
     Status: "в роботі",
+    Category: "bug",
+    Priority: "high",
   });
+});
+
+test("rejects unsupported category and priority", () => {
+  const result = validateTicketInput({
+    Title: "Заявка",
+    Description: "",
+    Status: "нова",
+    Category: "other",
+    Priority: "urgent",
+  });
+
+  assert.match(result.errors.join(" "), /Категорія має бути одним/);
+  assert.match(result.errors.join(" "), /Пріоритет має бути одним/);
 });
 
 test("defines all supported statuses", () => {

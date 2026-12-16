@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+const categories = ["auth", "billing", "bug", "feature", "general"];
+const priorities = ["low", "medium", "high"];
 
 async function readResponseJson(response, fallbackMessage) {
   const text = await response.text();
@@ -39,12 +41,17 @@ function App() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("нова");
+  const [category, setCategory] = useState("general");
+  const [priority, setPriority] = useState("low");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isClassifying, setIsClassifying] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editStatus, setEditStatus] = useState("нова");
+  const [editCategory, setEditCategory] = useState("general");
+  const [editPriority, setEditPriority] = useState("low");
   const [isUpdating, setIsUpdating] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -97,6 +104,34 @@ function App() {
     setEditTitle(ticket.Title);
     setEditDescription(ticket.Description);
     setEditStatus(ticket.Status);
+    setEditCategory(ticket.Category);
+    setEditPriority(ticket.Priority);
+  }
+
+  async function handleClassifyTicket() {
+    setError("");
+    setIsClassifying(true);
+
+    try {
+      const classification = await requestJson(
+        "/api/ai/classify-ticket",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ title, description }),
+        },
+        "Не вдалося визначити категорію та пріоритет. Заповніть їх вручну.",
+      );
+
+      setCategory(classification.category);
+      setPriority(classification.priority);
+    } catch (classifyError) {
+      setError(classifyError.message);
+    } finally {
+      setIsClassifying(false);
+    }
   }
 
   async function handleUpdate(event) {
@@ -114,6 +149,8 @@ function App() {
           Title: editTitle,
           Description: editDescription,
           Status: editStatus,
+          Category: editCategory,
+          Priority: editPriority,
         }),
       }, "Не вдалося оновити заявку.");
 
@@ -158,6 +195,8 @@ function App() {
           Title: title,
           Description: description,
           Status: status,
+          Category: category,
+          Priority: priority,
         }),
       }, "Не вдалося створити заявку.");
 
@@ -165,6 +204,8 @@ function App() {
       setTitle("");
       setDescription("");
       setStatus("нова");
+      setCategory("general");
+      setPriority("low");
     } catch (submitError) {
       setError(submitError.message);
     } finally {
@@ -195,6 +236,43 @@ function App() {
             onChange={(event) => setDescription(event.target.value)}
           />
 
+          <button
+            type="button"
+            onClick={handleClassifyTicket}
+            disabled={isClassifying || isSubmitting}
+          >
+            {isClassifying
+              ? "AI визначає категорію та пріоритет..."
+              : "Визначити категорію і пріоритет через AI"}
+          </button>
+          {isClassifying && <p role="status">Аналіз заявки триває...</p>}
+
+          <label htmlFor="category">Категорія</label>
+          <select
+            id="category"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          >
+            {categories.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="priority">Пріоритет</label>
+          <select
+            id="priority"
+            value={priority}
+            onChange={(event) => setPriority(event.target.value)}
+          >
+            {priorities.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+
           <label htmlFor="status">Статус</label>
           <select
             id="status"
@@ -208,7 +286,10 @@ function App() {
             ))}
           </select>
 
-          <button type="submit" disabled={isSubmitting}>
+          <button
+            type="submit"
+            disabled={isSubmitting || isClassifying}
+          >
             {isSubmitting ? "Збереження..." : "Створити заявку"}
           </button>
         </form>
@@ -241,6 +322,36 @@ function App() {
                       }
                     />
 
+                    <label htmlFor={`edit-category-${ticket.Id}`}>
+                      Категорія
+                    </label>
+                    <select
+                      id={`edit-category-${ticket.Id}`}
+                      value={editCategory}
+                      onChange={(event) => setEditCategory(event.target.value)}
+                    >
+                      {categories.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label htmlFor={`edit-priority-${ticket.Id}`}>
+                      Пріоритет
+                    </label>
+                    <select
+                      id={`edit-priority-${ticket.Id}`}
+                      value={editPriority}
+                      onChange={(event) => setEditPriority(event.target.value)}
+                    >
+                      {priorities.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+
                     <label htmlFor={`edit-status-${ticket.Id}`}>Статус</label>
                     <select
                       id={`edit-status-${ticket.Id}`}
@@ -272,6 +383,8 @@ function App() {
                     <h3>{ticket.Title}</h3>
                     <p>{ticket.Description || "Опис відсутній."}</p>
                     <p>Статус: {ticket.Status}</p>
+                    <p>Категорія: {ticket.Category}</p>
+                    <p>Пріоритет: {ticket.Priority}</p>
                     <button type="button" onClick={() => startEditing(ticket)}>
                       Редагувати
                     </button>

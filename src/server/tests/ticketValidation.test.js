@@ -40,6 +40,17 @@ test("rejects an unsupported status", () => {
   assert.match(result.errors.join(" "), /Статус має бути одним/);
 });
 
+test("rejects title and description that exceed limits", () => {
+  const result = validateTicketInput({
+    Title: "x".repeat(201),
+    Description: "x".repeat(5001),
+    Status: "нова",
+  });
+
+  assert.match(result.errors.join(" "), /Назва не може перевищувати 200 символів/);
+  assert.match(result.errors.join(" "), /Опис не може перевищувати 5000 символів/);
+});
+
 test("accepts valid updated ticket fields", () => {
   const result = validateTicketInput({
     Title: "Оновлена назва",

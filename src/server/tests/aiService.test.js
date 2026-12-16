@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  AiServiceError,
+  classifyTicket,
+} from "../services/aiService.js";
+
+async function withMockedOllama(mockFetch, callback) {
+  const originalFetch = globalThis.fetch;
+  const originalEndpoint = process.env.OLLAMA_ENDPOINT;
+  const originalModel = process.env.OLLAMA_CHAT_MODEL;
+
+  globalThis.fetch = mockFetch;
+  process.env.OLLAMA_ENDPOINT = "http://ollama.test/";
+  process.env.OLLAMA_CHAT_MODEL = "test-model";
+
+  try {
+    await callback();
+  } finally {
+    globalThis.fetch = originalFetch;
+
+    if (originalEndpoint === undefined) {
+      delete process.env.OLLAMA_ENDPOINT;
+    } else {
+      process.env.OLLAMA_ENDPOINT = originalEndpoint;
+    }
+
+    if (originalModel === undefined) {
+      delete process.env.OLLAMA_CHAT_MODEL;
+    } else {
+      process.env.OLLAMA_CHAT_MODEL = originalModel;
+    }
+  }
+}
+
+test("classifies ticket text using Ollama structured output", async () => {
+  await withMockedOllama(async (url, options) => {
+    assert.equal(url, "http://ollama.test/api/chat");
+
+    const requestBody = JSON.parse(options.body);
+    assert.equal(requestBody.model, "test-model");
+    assert.equal(requestBody.stream, false);
+    assert.equal(requestBody.options.temperature, 0.2);
+    assert.deepEqual(requestBody.format.required, ["category", "priority"]);
+    assert.equal(requestBody.messages[1].content, "Не працює вхід");
+
+    return {
+      ok: true,
+      json: async () => ({
+        message: {
+          content: JSON.stringify({ category: "auth", priority: "high" }),
+        },
+      }),
+    };
+  }, async () => {
+    assert.deepEqual(await classifyTicket("Не працює вхід"), {
+      category: "auth",
+      priority: "high",
+    });
+  });
+});
+
+test("rejects invalid classification values from Ollama", async () => {
+  await withMockedOllama(async () => ({
+    ok: true,
+    json: async () => ({
+      message: {
+        content: JSON.stringify({ category: "other", priority: "high" }),
+      },
+    }),
+  }), async () => {
+    await assert.rejects(
+      classifyTicket("Заявка"),
+      (error) => error instanceof AiServiceError && error.statusCode === 502,
+    );
+  });
+});
+
+test("rejects invalid JSON returned by Ollama", async () => {
+  await withMockedOllama(async () => ({
+    ok: true,
+    json: async () => ({
+      message: { content: "not-json" },
+    }),
+  }), async () => {
+    await assert.rejects(
+      classifyTicket("Заявка"),
+      (error) => error instanceof AiServiceError && error.statusCode === 502,
+    );
+  });
+});
+
+test("maps Ollama network errors to a service-unavailable error", async () => {
+  await withMockedOllama(async () => {
+    throw new TypeError("fetch failed");
+  }, async () => {
+    await assert.rejects(
+      classifyTicket("Заявка"),
+      (error) => error instanceof AiServiceError && error.statusCode === 503,
+    );
+  });
+});
+
+test("maps Ollama timeouts to a gateway-timeout error", async () => {
+  await withMockedOllama(async () => {
+    throw new DOMException("The operation timed out", "TimeoutError");
+  }, async () => {
+    await assert.rejects(
+      classifyTicket("Заявка"),
+      (error) => error instanceof AiServiceError && error.statusCode === 504,
+    );
+  });
+});

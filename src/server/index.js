@@ -9,6 +9,7 @@ import {
   getTickets,
   updateTicket,
 } from "./repositories/ticketRepository.js";
+import { AiServiceError, classifyTicket } from "./services/aiService.js";
 
 const port = Number(process.env.PORT) || 3001;
 const allowedOrigins = new Set(
@@ -67,6 +68,63 @@ const server = http.createServer(async (request, response) => {
 
   if (request.method === "GET" && request.url === "/api/ticket-statuses") {
     sendJson(request, response, 200, [...TICKET_STATUSES]);
+    return;
+  }
+
+  if (
+    request.method === "POST" &&
+    request.url === "/api/ai/classify-ticket"
+  ) {
+    let input;
+
+    try {
+      input = await readJson(request);
+    } catch {
+      sendJson(request, response, 400, {
+        error: "Некоректне тіло запиту. Надішліть валідний JSON.",
+      });
+      return;
+    }
+
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      sendJson(request, response, 400, {
+        error: "Надішліть текст заявки у полі text або title/description.",
+      });
+      return;
+    }
+
+    const text =
+      (typeof input.text === "string" && input.text.trim()) ||
+      [
+        typeof input.title === "string" ? input.title.trim() : "",
+        typeof input.description === "string"
+          ? input.description.trim()
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+    if (!text) {
+      sendJson(request, response, 400, {
+        error: "Текст заявки не може бути порожнім.",
+      });
+      return;
+    }
+
+    try {
+      const classification = await classifyTicket(text);
+      sendJson(request, response, 200, classification);
+    } catch (error) {
+      if (error instanceof AiServiceError) {
+        sendJson(request, response, error.statusCode, { error: error.message });
+        return;
+      }
+
+      console.error(error);
+      sendJson(request, response, 500, {
+        error: "Не вдалося класифікувати заявку.",
+      });
+    }
     return;
   }
 

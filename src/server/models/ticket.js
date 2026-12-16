@@ -8,6 +8,8 @@ export class Ticket {
 }
 
 export const TICKET_STATUSES = Object.freeze(["нова", "в роботі", "вирішена"]);
+export const TICKET_TITLE_MAX_LENGTH = 200;
+export const TICKET_DESCRIPTION_MAX_LENGTH = 5000;
 
 export function sortTicketsByStatusAndNewest(tickets) {
   const statusOrder = new Map(
@@ -27,6 +29,12 @@ export function sortTicketsByStatusAndNewest(tickets) {
 }
 
 export function validateTicketInput(input) {
+  const allowedFields = ["Title", "Description", "Status"];
+  const unknownFields =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? Object.keys(input).filter((field) => !allowedFields.includes(field))
+      : [];
+
   const title = typeof input?.Title === "string" ? input.Title.trim() : "";
   const description =
     typeof input?.Description === "string" ? input.Description.trim() : "";
@@ -34,8 +42,24 @@ export function validateTicketInput(input) {
 
   const errors = [];
 
+  if (unknownFields.length > 0) {
+    errors.push(
+      `Непідтримувані поля: ${unknownFields.join(", ")}.`,
+    );
+  }
+
   if (!title) {
     errors.push("Назва є обов'язковою.");
+  }
+
+  if (title.length > TICKET_TITLE_MAX_LENGTH) {
+    errors.push(`Назва не може перевищувати ${TICKET_TITLE_MAX_LENGTH} символів.`);
+  }
+
+  if (description.length > TICKET_DESCRIPTION_MAX_LENGTH) {
+    errors.push(
+      `Опис не може перевищувати ${TICKET_DESCRIPTION_MAX_LENGTH} символів.`,
+    );
   }
 
   if (!TICKET_STATUSES.includes(status)) {

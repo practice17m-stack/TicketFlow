@@ -61,6 +61,7 @@ async function request(path, options = {}) {
   const { url, key } = getSupabaseConfig();
   const response = await fetch(`${url}/rest/v1/${path}`, {
     ...options,
+    signal: AbortSignal.timeout(10_000),
     headers: {
       apikey: key,
       Authorization: `Bearer ${key}`,

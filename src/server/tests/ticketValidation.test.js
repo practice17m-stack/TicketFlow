@@ -40,6 +40,19 @@ test("rejects an unsupported status", () => {
   assert.match(result.errors.join(" "), /Статус має бути одним/);
 });
 
+test("reports blank title and unsupported status together", () => {
+  const result = validateTicketInput({
+    Title: "   ",
+    Description: "",
+    Status: "закрита",
+  });
+
+  assert.deepEqual(result.errors, [
+    "Назва є обов'язковою.",
+    'Статус має бути одним зі значень: "нова", "в роботі", "вирішена".',
+  ]);
+});
+
 test("rejects title and description that exceed limits", () => {
   const result = validateTicketInput({
     Title: "x".repeat(201),

@@ -58,8 +58,17 @@ test("supports ticket CRUD in memory when Supabase is not configured", async () 
       Status: "вирішена",
     });
 
+    assert.equal(
+      await updateTicket("999", {
+        Title: "Неіснуюча заявка",
+        Description: "",
+        Status: "нова",
+      }),
+      null,
+    );
     assert.equal(await deleteTicket(second.Id), true);
     assert.equal(await deleteTicket(second.Id), false);
+    assert.equal(await deleteTicket("999"), false);
 
     tickets = await getTickets();
     assert.equal(tickets.some(({ Id }) => Id === second.Id), false);

@@ -49,6 +49,8 @@ test("supports ticket CRUD in memory when Supabase is not configured", async () 
       Title: "Оновлена заявка",
       Description: "Новий опис",
       Status: "вирішена",
+      Category: "bug",
+      Priority: "high",
     });
 
     assert.deepEqual({ ...updated }, {
@@ -56,6 +58,8 @@ test("supports ticket CRUD in memory when Supabase is not configured", async () 
       Title: "Оновлена заявка",
       Description: "Новий опис",
       Status: "вирішена",
+      Category: "bug",
+      Priority: "high",
     });
 
     assert.equal(

@@ -10,16 +10,16 @@
 - Фільтрація заявок за статусом
 - Автоматичне визначення категорії та пріоритету заявки за допомогою AI
 
-## AI features (planned)
-- Визначення категорії та пріоритету заявки за її текстом (входить у MVP)
-- Відповіді на запитання за базою вирішених заявок
-- Пошук схожої вирішеної заявки з пропозицією рішення або зміна статусу на «Потребує уваги»
+## AI features
+- AI-1 (MVP, готово): локальне визначення категорії та пріоритету заявки через Ollama
+- Планується: відповіді на запитання за базою вирішених заявок
+- Планується: пошук схожої вирішеної заявки з пропозицією рішення або зміна статусу на «Потребує уваги»
 
 ## Technologies
 - Client: React
 - Server: Node.js
 - Database: Supabase
-- AI service: визначимо на 4 дні
+- AI service: Ollama, локальна модель `qwen3:4b-instruct`
 
 ## How to run
 From the repository root:
@@ -45,11 +45,27 @@ To build the client:
 npm run build
 ```
 
+## AI-1 setup (local Ollama)
+
+Install and start Ollama, then download the model used by TicketFlow:
+
+```bash
+ollama pull qwen3:4b-instruct
+```
+
+The server calls the local Ollama API at `http://localhost:11434` by default.
+Override `OLLAMA_ENDPOINT` or `OLLAMA_CHAT_MODEL` in `src/.env` if needed; the
+defaults are documented in `src/.env.example`. AI-1 classifies a ticket through
+`POST /api/ai/classify-ticket`.
+
 ## Database migration
 
 The initial Ticket table is defined in
 `src/supabase/migrations/20261215203000_create_tickets.sql`. Apply it to the
-Supabase project through the Supabase SQL editor or the Supabase CLI.
+Supabase project through the Supabase SQL editor or the Supabase CLI. Also apply
+`src/supabase/migrations/20261216185700_add_ticket_category_priority.sql` after
+the initial migration to add the `Category` and `Priority` fields required by
+AI-1.
 
 Copy `src/.env.example` to `src/.env` and set `SUPABASE_URL` and
 `SUPABASE_SERVICE_ROLE_KEY` to use Supabase. The service role key is only used

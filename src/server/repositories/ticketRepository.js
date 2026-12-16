@@ -159,6 +159,8 @@ export async function getTickets() {
     return sortTicketsByStatusAndNewest([...inMemoryTickets.values()]);
   }
 
-  const rows = await request("Tickets?select=Id,Title,Description,Status&order=Id.desc");
+  const rows = await request(
+    "Tickets?select=Id,Title,Description,Status,Category,Priority&order=Id.desc",
+  );
   return sortTicketsByStatusAndNewest(rows.map((row) => new Ticket(row)));
 }

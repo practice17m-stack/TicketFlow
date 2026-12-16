@@ -3,6 +3,20 @@ import { useEffect, useState } from "react";
 const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 const statuses = ["нова", "в роботі", "вирішена"];
 
+async function readResponseJson(response, fallbackMessage) {
+  const text = await response.text();
+
+  if (!text) {
+    throw new Error(fallbackMessage);
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(fallbackMessage);
+  }
+}
+
 function App() {
   const [serverStatus, setServerStatus] = useState("Перевірка...");
   const [tickets, setTickets] = useState([]);
@@ -20,12 +34,14 @@ function App() {
 
   async function loadTickets() {
     const response = await fetch(`${apiUrl}/api/tickets`);
+    const fallbackMessage = "Не вдалося завантажити заявки.";
+    const body = await readResponseJson(response, fallbackMessage);
 
     if (!response.ok) {
-      throw new Error("Не вдалося завантажити заявки.");
+      throw new Error(body.error ?? fallbackMessage);
     }
 
-    setTickets(await response.json());
+    setTickets(body);
   }
 
   useEffect(() => {
@@ -70,7 +86,10 @@ function App() {
           Status: editStatus,
         }),
       });
-      const body = await response.json();
+      const body = await readResponseJson(
+        response,
+        "Не вдалося оновити заявку.",
+      );
 
       if (!response.ok) {
         throw new Error(body.error ?? "Не вдалося оновити заявку.");
@@ -95,7 +114,10 @@ function App() {
       });
 
       if (!response.ok) {
-        const body = await response.json();
+        const body = await readResponseJson(
+          response,
+          "Не вдалося видалити заявку.",
+        );
         throw new Error(body.error ?? "Не вдалося видалити заявку.");
       }
 
@@ -124,7 +146,10 @@ function App() {
           Status: status,
         }),
       });
-      const body = await response.json();
+      const body = await readResponseJson(
+        response,
+        "Не вдалося створити заявку.",
+      );
 
       if (!response.ok) {
         throw new Error(body.error ?? "Не вдалося створити заявку.");

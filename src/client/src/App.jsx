@@ -5,15 +5,31 @@ const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 async function readResponseJson(response, fallbackMessage) {
   const text = await response.text();
 
-  if (!text) {
-    throw new Error(fallbackMessage);
-  }
+  if (!text) return null;
 
   try {
     return JSON.parse(text);
   } catch {
     throw new Error(fallbackMessage);
   }
+}
+
+async function requestJson(path, options, fallbackMessage) {
+  let response;
+
+  try {
+    response = await fetch(`${apiUrl}${path}`, options);
+  } catch {
+    throw new Error(fallbackMessage);
+  }
+
+  const body = await readResponseJson(response, fallbackMessage);
+
+  if (!response.ok) {
+    throw new Error(body?.error ?? fallbackMessage);
+  }
+
+  return body;
 }
 
 function App() {
@@ -33,15 +49,13 @@ function App() {
   const [deletingId, setDeletingId] = useState(null);
 
   async function loadTickets() {
-    const response = await fetch(`${apiUrl}/api/tickets`);
-    const fallbackMessage = "Не вдалося завантажити заявки.";
-    const body = await readResponseJson(response, fallbackMessage);
-
-    if (!response.ok) {
-      throw new Error(body.error ?? fallbackMessage);
-    }
-
-    setTickets(body);
+    setTickets(
+      await requestJson(
+        "/api/tickets",
+        {},
+        "Не вдалося завантажити заявки.",
+      ),
+    );
   }
 
   useEffect(() => {
@@ -62,11 +76,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    fetch(`${apiUrl}/api/ticket-statuses`)
-      .then((response) => readResponseJson(
-        response,
-        "Не вдалося завантажити статуси заявок.",
-      ))
+    requestJson(
+      "/api/ticket-statuses",
+      {},
+      "Не вдалося завантажити статуси заявок.",
+    )
       .then((availableStatuses) => {
         setStatuses(availableStatuses);
         if (availableStatuses.length > 0) {
@@ -91,7 +105,7 @@ function App() {
     setIsUpdating(true);
 
     try {
-      const response = await fetch(`${apiUrl}/api/tickets/${editingId}`, {
+      await requestJson(`/api/tickets/${editingId}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -101,15 +115,7 @@ function App() {
           Description: editDescription,
           Status: editStatus,
         }),
-      });
-      const body = await readResponseJson(
-        response,
-        "Не вдалося оновити заявку.",
-      );
-
-      if (!response.ok) {
-        throw new Error(body.error ?? "Не вдалося оновити заявку.");
-      }
+      }, "Не вдалося оновити заявку.");
 
       await loadTickets();
       setEditingId(null);
@@ -125,17 +131,9 @@ function App() {
     setDeletingId(id);
 
     try {
-      const response = await fetch(`${apiUrl}/api/tickets/${id}`, {
+      await requestJson(`/api/tickets/${id}`, {
         method: "DELETE",
-      });
-
-      if (!response.ok) {
-        const body = await readResponseJson(
-          response,
-          "Не вдалося видалити заявку.",
-        );
-        throw new Error(body.error ?? "Не вдалося видалити заявку.");
-      }
+      }, "Не вдалося видалити заявку.");
 
       await loadTickets();
     } catch (deleteError) {
@@ -151,7 +149,7 @@ function App() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(`${apiUrl}/api/tickets`, {
+      await requestJson("/api/tickets", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -161,15 +159,7 @@ function App() {
           Description: description,
           Status: status,
         }),
-      });
-      const body = await readResponseJson(
-        response,
-        "Не вдалося створити заявку.",
-      );
-
-      if (!response.ok) {
-        throw new Error(body.error ?? "Не вдалося створити заявку.");
-      }
+      }, "Не вдалося створити заявку.");
 
       await loadTickets();
       setTitle("");

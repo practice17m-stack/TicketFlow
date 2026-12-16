@@ -160,7 +160,7 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
-  sendJson(request, response, 404, { error: "Not found" });
+  sendJson(request, response, 404, { error: "Маршрут не знайдено." });
 });
 
 server.listen(port, () => {

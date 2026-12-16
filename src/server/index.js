@@ -8,10 +8,24 @@ import {
 } from "./repositories/ticketRepository.js";
 
 const port = Number(process.env.PORT) || 3001;
+const allowedOrigins = new Set(
+  (process.env.ALLOWED_ORIGINS ??
+    "http://localhost:5173,http://127.0.0.1:5173")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
 
-function sendJson(response, statusCode, body) {
+function getAllowedOrigin(request) {
+  const origin = request.headers.origin;
+  return origin && allowedOrigins.has(origin) ? origin : null;
+}
+
+function sendJson(request, response, statusCode, body) {
+  const allowedOrigin = getAllowedOrigin(request);
   response.writeHead(statusCode, {
-    "Access-Control-Allow-Origin": "*",
+    ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
+    "Vary": "Origin",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Content-Type": "application/json; charset=utf-8",
@@ -39,22 +53,22 @@ async function readJson(request) {
 
 const server = http.createServer(async (request, response) => {
   if (request.method === "OPTIONS") {
-    sendJson(response, 204, {});
+    sendJson(request, response, 204, {});
     return;
   }
 
   if (request.method === "GET" && request.url === "/api/health") {
-    sendJson(response, 200, { status: "ok" });
+    sendJson(request, response, 200, { status: "ok" });
     return;
   }
 
   if (request.method === "GET" && request.url === "/api/tickets") {
     try {
       const tickets = await getTickets();
-      sendJson(response, 200, tickets);
+      sendJson(request, response, 200, tickets);
     } catch (error) {
       console.error(error);
-      sendJson(response, 502, {
+      sendJson(request, response, 502, {
         error: "Не вдалося завантажити заявки.",
       });
     }
@@ -67,23 +81,23 @@ const server = http.createServer(async (request, response) => {
     try {
       input = await readJson(request);
     } catch (error) {
-      sendJson(response, 400, { error: error.message });
+      sendJson(request, response, 400, { error: error.message });
       return;
     }
 
     const validation = validateTicketInput(input);
 
     if (validation.errors) {
-      sendJson(response, 400, { error: validation.errors.join(" ") });
+      sendJson(request, response, 400, { error: validation.errors.join(" ") });
       return;
     }
 
     try {
       const ticket = await createTicket(validation.value);
-      sendJson(response, 201, ticket);
+      sendJson(request, response, 201, ticket);
     } catch (error) {
       console.error(error);
-      sendJson(response, 502, {
+      sendJson(request, response, 502, {
         error: "Не вдалося створити заявку.",
       });
     }
@@ -98,14 +112,14 @@ const server = http.createServer(async (request, response) => {
     try {
       input = await readJson(request);
     } catch (error) {
-      sendJson(response, 400, { error: error.message });
+      sendJson(request, response, 400, { error: error.message });
       return;
     }
 
     const validation = validateTicketInput(input);
 
     if (validation.errors) {
-      sendJson(response, 400, { error: validation.errors.join(" ") });
+      sendJson(request, response, 400, { error: validation.errors.join(" ") });
       return;
     }
 
@@ -113,14 +127,14 @@ const server = http.createServer(async (request, response) => {
       const ticket = await updateTicket(updateMatch[1], validation.value);
 
       if (!ticket) {
-        sendJson(response, 404, { error: "Заявку не знайдено." });
+        sendJson(request, response, 404, { error: "Заявку не знайдено." });
         return;
       }
 
-      sendJson(response, 200, ticket);
+      sendJson(request, response, 200, ticket);
     } catch (error) {
       console.error(error);
-      sendJson(response, 502, {
+      sendJson(request, response, 502, {
         error: "Не вдалося оновити заявку.",
       });
     }
@@ -132,21 +146,21 @@ const server = http.createServer(async (request, response) => {
       const deleted = await deleteTicket(updateMatch[1]);
 
       if (!deleted) {
-        sendJson(response, 404, { error: "Заявку не знайдено." });
+        sendJson(request, response, 404, { error: "Заявку не знайдено." });
         return;
       }
 
-      sendJson(response, 204, {});
+      sendJson(request, response, 204, {});
     } catch (error) {
       console.error(error);
-      sendJson(response, 502, {
+      sendJson(request, response, 502, {
         error: "Не вдалося видалити заявку.",
       });
     }
     return;
   }
 
-  sendJson(response, 404, { error: "Not found" });
+  sendJson(request, response, 404, { error: "Not found" });
 });
 
 server.listen(port, () => {

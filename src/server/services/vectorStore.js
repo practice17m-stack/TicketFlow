@@ -4,7 +4,7 @@ import { EMBEDDING_DIMENSIONS } from "./embeddingService.js";
 const { Pool } = pg;
 const DEFAULT_DATABASE_URL =
   "postgresql://postgres:postgres@localhost:5434/postgres";
-const TABLE_NAME = "ticket_embeddings";
+const TABLE_NAME = "record_embeddings";
 
 let pool;
 let schemaInitialization;
@@ -24,7 +24,10 @@ function getPool() {
       connectionTimeoutMillis: 10_000,
     });
     pool.on("error", (error) => {
-      console.error("Unexpected error from the vector store connection pool:", error);
+      console.error(
+        "Unexpected error from the vector store connection pool:",
+        error,
+      );
     });
   }
 
@@ -181,7 +184,10 @@ export async function deleteTicket(ticketId) {
 
 export async function reindexTickets(tickets, embeddingService) {
   if (!Array.isArray(tickets)) {
-    throw new VectorStoreError("Список заявок для індексації має бути масивом.", 400);
+    throw new VectorStoreError(
+      "Список заявок для індексації має бути масивом.",
+      400,
+    );
   }
 
   const rows = [];
@@ -208,7 +214,10 @@ export async function reindexTickets(tickets, embeddingService) {
       try {
         await client.query("ROLLBACK");
       } catch (rollbackError) {
-        console.error("Failed to roll back vector reindex transaction:", rollbackError);
+        console.error(
+          "Failed to roll back vector reindex transaction:",
+          rollbackError,
+        );
       }
     }
     throw toVectorStoreError(error);

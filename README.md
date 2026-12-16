@@ -58,6 +58,43 @@ Override `OLLAMA_ENDPOINT` or `OLLAMA_CHAT_MODEL` in `src/.env` if needed; the
 defaults are documented in `src/.env.example`. AI-1 classifies a ticket through
 `POST /api/ai/classify-ticket`.
 
+## AI-2 setup (local pgvector and Ollama)
+
+AI-2 uses Ollama's `embeddinggemma` model to find relevant ticket records and
+`qwen3:4b-instruct` to answer questions from those records. Download the
+embedding model locally:
+
+```bash
+ollama pull embeddinggemma
+```
+
+Start a pgvector container on port `5434`. Enter a password in the local shell;
+do not place the password or a credential-bearing database URL in tracked files:
+
+```bash
+read -s -p "PostgreSQL password: " POSTGRES_PASSWORD
+echo
+export POSTGRES_PASSWORD
+docker run --name ragdb-ticketflow --env POSTGRES_PASSWORD -p 5434:5432 -d pgvector/pgvector:pg16
+unset POSTGRES_PASSWORD
+```
+
+Enable the `vector` extension and create the ticket embedding table:
+
+```bash
+docker exec -it ragdb-ticketflow psql -U postgres -d postgres -c "CREATE EXTENSION IF NOT EXISTS vector;"
+docker exec -it ragdb-ticketflow psql -U postgres -d postgres -c "CREATE TABLE IF NOT EXISTS record_embeddings (ticket_id bigint, record_id text, title text, description text, status text, content text, embedding vector(768), updated_at timestamptz DEFAULT now());"
+docker exec -it ragdb-ticketflow psql -U postgres -d postgres -c "CREATE UNIQUE INDEX IF NOT EXISTS record_embeddings_ticket_id_uidx ON record_embeddings (ticket_id);"
+```
+
+Configure `OLLAMA_ENDPOINT`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBEDDING_MODEL`,
+and `RAG_DATABASE_URL` in the untracked `src/.env` file. Use
+`OLLAMA_EMBEDDING_MODEL=embeddinggemma`; set `RAG_DATABASE_URL` to the local
+PostgreSQL instance using the password chosen in your shell. Keep database
+credentials out of the repository. The server also initializes the extension
+and table when needed. Use `POST /api/ai/reindex` to index the current tickets,
+then ask questions with `POST /api/ai/ask`.
+
 ## Database migration
 
 The initial Ticket table is defined in

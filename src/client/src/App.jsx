@@ -54,6 +54,12 @@ function App() {
   const [editPriority, setEditPriority] = useState("low");
   const [isUpdating, setIsUpdating] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [ragQuestion, setRagQuestion] = useState("");
+  const [ragResult, setRagResult] = useState(null);
+  const [ragError, setRagError] = useState("");
+  const [isAsking, setIsAsking] = useState(false);
+  const [isReindexing, setIsReindexing] = useState(false);
+  const [reindexMessage, setReindexMessage] = useState("");
 
   async function loadTickets() {
     setTickets(
@@ -131,6 +137,59 @@ function App() {
       setError(classifyError.message);
     } finally {
       setIsClassifying(false);
+    }
+  }
+
+  async function handleAsk(event) {
+    event.preventDefault();
+    setRagError("");
+    setReindexMessage("");
+    setRagResult(null);
+
+    if (!ragQuestion.trim()) {
+      setRagError("Введіть запитання до заявок.");
+      return;
+    }
+
+    setIsAsking(true);
+
+    try {
+      const result = await requestJson(
+        "/api/ai/ask",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ question: ragQuestion }),
+        },
+        "Не вдалося отримати відповідь. Перевірте доступність Ollama та векторного сховища.",
+      );
+      setRagResult(result);
+    } catch (askError) {
+      setRagError(askError.message);
+    } finally {
+      setIsAsking(false);
+    }
+  }
+
+  async function handleReindex() {
+    setRagError("");
+    setReindexMessage("");
+    setRagResult(null);
+    setIsReindexing(true);
+
+    try {
+      const result = await requestJson(
+        "/api/ai/reindex",
+        { method: "POST" },
+        "Не вдалося переіндексувати заявки. Перевірте доступність Ollama та векторного сховища.",
+      );
+      setReindexMessage(`Переіндексовано заявок: ${result.processed}.`);
+    } catch (reindexError) {
+      setRagError(reindexError.message);
+    } finally {
+      setIsReindexing(false);
     }
   }
 
@@ -294,6 +353,60 @@ function App() {
           </button>
         </form>
         {error && <p role="alert">{error}</p>}
+      </section>
+
+      <section>
+        <h2>Запитання до заявок</h2>
+        <form onSubmit={handleAsk}>
+          <label htmlFor="rag-question">Запитання</label>
+          <textarea
+            id="rag-question"
+            value={ragQuestion}
+            onChange={(event) => setRagQuestion(event.target.value)}
+            disabled={isAsking || isReindexing}
+          />
+          <div>
+            <button
+              type="submit"
+              disabled={isAsking || isReindexing}
+            >
+              {isAsking ? "Шукаю відповідь..." : "Запитати"}
+            </button>
+            <button
+              type="button"
+              onClick={handleReindex}
+              disabled={isAsking || isReindexing}
+            >
+              {isReindexing ? "Переіндексація..." : "Переіндексувати заявки"}
+            </button>
+          </div>
+        </form>
+        {isAsking && <p role="status">Шукаю відповідь у заявках...</p>}
+        {isReindexing && (
+          <p role="status">Створюю embeddings і оновлюю індекс...</p>
+        )}
+        {reindexMessage && <p role="status">{reindexMessage}</p>}
+        {ragError && <p role="alert">{ragError}</p>}
+        {ragResult && (
+          <div>
+            <h3>Відповідь</h3>
+            <p>{ragResult.answer}</p>
+            <h4>Використані джерела</h4>
+            {ragResult.sources.length === 0 ? (
+              <p>Для відповіді не знайдено відповідних заявок.</p>
+            ) : (
+              <ul>
+                {ragResult.sources.map((source) => (
+                  <li key={`${source.number}-${source.ticketId}`}>
+                    [{source.number}] Заявка №{source.ticketId}: {source.title}
+                    {" — статус: "}
+                    {source.status}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </section>
 
       <section>

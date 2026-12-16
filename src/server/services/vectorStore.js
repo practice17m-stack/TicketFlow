@@ -63,14 +63,30 @@ async function ensureVectorStore() {
       await database.query("CREATE EXTENSION IF NOT EXISTS vector");
       await database.query(`
         CREATE TABLE IF NOT EXISTS ${TABLE_NAME} (
-          ticket_id bigint PRIMARY KEY,
-          title text NOT NULL,
-          description text NOT NULL,
-          status text NOT NULL,
-          content text NOT NULL,
-          embedding vector(${EMBEDDING_DIMENSIONS}) NOT NULL,
-          updated_at timestamptz NOT NULL DEFAULT now()
+          ticket_id bigint,
+          record_id text,
+          title text,
+          description text,
+          status text,
+          content text,
+          embedding vector(${EMBEDDING_DIMENSIONS}),
+          updated_at timestamptz DEFAULT now()
         )
+      `);
+      await database.query(`
+        ALTER TABLE ${TABLE_NAME}
+          ADD COLUMN IF NOT EXISTS ticket_id bigint,
+          ADD COLUMN IF NOT EXISTS record_id text,
+          ADD COLUMN IF NOT EXISTS title text,
+          ADD COLUMN IF NOT EXISTS description text,
+          ADD COLUMN IF NOT EXISTS status text,
+          ADD COLUMN IF NOT EXISTS content text,
+          ADD COLUMN IF NOT EXISTS embedding vector(${EMBEDDING_DIMENSIONS}),
+          ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now()
+      `);
+      await database.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS record_embeddings_ticket_id_uidx
+          ON ${TABLE_NAME} (ticket_id)
       `);
     })();
   }
@@ -135,9 +151,10 @@ async function writeTicket(database, row) {
   await database.query(
     `
       INSERT INTO ${TABLE_NAME}
-        (ticket_id, title, description, status, content, embedding, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6::vector, now())
+        (ticket_id, record_id, title, description, status, content, embedding, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7::vector, now())
       ON CONFLICT (ticket_id) DO UPDATE SET
+        record_id = EXCLUDED.record_id,
         title = EXCLUDED.title,
         description = EXCLUDED.description,
         status = EXCLUDED.status,
@@ -146,6 +163,7 @@ async function writeTicket(database, row) {
         updated_at = now()
     `,
     [
+      row.id,
       row.id,
       row.title,
       row.description,
@@ -245,6 +263,7 @@ export async function searchSimilar(embedding, topK = 5) {
           content,
           embedding <=> $1::vector AS distance
         FROM ${TABLE_NAME}
+        WHERE ticket_id IS NOT NULL AND title IS NOT NULL
         ORDER BY embedding <=> $1::vector
         LIMIT $2
       `,

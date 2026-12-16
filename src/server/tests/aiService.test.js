@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   AiServiceError,
   classifyTicket,
+  generateAnswer,
 } from "../services/aiService.js";
 
 async function withMockedOllama(mockFetch, callback) {
@@ -108,6 +109,30 @@ test("maps Ollama timeouts to a gateway-timeout error", async () => {
     await assert.rejects(
       classifyTicket("Заявка"),
       (error) => error instanceof AiServiceError && error.statusCode === 504,
+    );
+  });
+});
+
+test("generates an answer without the classification JSON schema", async () => {
+  await withMockedOllama(async (_url, options) => {
+    const requestBody = JSON.parse(options.body);
+    assert.equal(requestBody.format, undefined);
+    assert.equal(requestBody.messages[0].content, "Use only the supplied context.");
+    assert.equal(requestBody.messages[1].content, "CONTEXT: [1] Ticket details");
+
+    return {
+      ok: true,
+      json: async () => ({
+        message: { content: "Відповідь за контекстом [1]." },
+      }),
+    };
+  }, async () => {
+    assert.equal(
+      await generateAnswer(
+        "Use only the supplied context.",
+        "CONTEXT: [1] Ticket details",
+      ),
+      "Відповідь за контекстом [1].",
     );
   });
 });

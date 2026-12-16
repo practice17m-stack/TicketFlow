@@ -60,19 +60,22 @@ function validateClassification(value) {
   );
 }
 
-export async function classifyTicket(ticketText) {
-  let systemPrompt;
-
-  try {
-    systemPrompt = await readFile(SYSTEM_PROMPT_PATH, "utf8");
-  } catch {
-    throw new AiServiceError("Не вдалося завантажити системний промпт AI.", 500);
-  }
-
+async function requestChat(messages, format) {
   const endpoint = (
     process.env.OLLAMA_ENDPOINT || DEFAULT_OLLAMA_ENDPOINT
   ).replace(/\/+$/, "");
   const model = process.env.OLLAMA_CHAT_MODEL || DEFAULT_OLLAMA_CHAT_MODEL;
+  const body = {
+    model,
+    messages,
+    stream: false,
+    options: { temperature: 0.2 },
+  };
+
+  if (format) {
+    body.format = format;
+  }
+
   let response;
 
   try {
@@ -80,16 +83,7 @@ export async function classifyTicket(ticketText) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: ticketText },
-        ],
-        stream: false,
-        format: classificationSchema,
-        options: { temperature: 0.2 },
-      }),
+      body: JSON.stringify(body),
     });
   } catch (error) {
     throw createOllamaError(error);
@@ -115,6 +109,29 @@ export async function classifyTicket(ticketText) {
   }
 
   const content = responseBody?.message?.content;
+  if (typeof content !== "string") {
+    throw new AiServiceError("Ollama повернула некоректну відповідь.", 502);
+  }
+
+  return content;
+}
+
+export async function classifyTicket(ticketText) {
+  let systemPrompt;
+
+  try {
+    systemPrompt = await readFile(SYSTEM_PROMPT_PATH, "utf8");
+  } catch {
+    throw new AiServiceError("Не вдалося завантажити системний промпт AI.", 500);
+  }
+
+  const content = await requestChat(
+    [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: ticketText },
+    ],
+    classificationSchema,
+  );
   let classification;
 
   try {
@@ -134,4 +151,32 @@ export async function classifyTicket(ticketText) {
     category: classification.category,
     priority: classification.priority,
   };
+}
+
+export async function generateAnswer(systemPrompt, userPrompt) {
+  if (
+    typeof systemPrompt !== "string" ||
+    !systemPrompt.trim() ||
+    typeof userPrompt !== "string" ||
+    !userPrompt.trim()
+  ) {
+    throw new AiServiceError(
+      "Промпт і запитання не можуть бути порожніми.",
+      400,
+    );
+  }
+
+  const answer = await requestChat(
+    [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+  );
+  const trimmedAnswer = answer.trim();
+
+  if (!trimmedAnswer) {
+    throw new AiServiceError("AI-модель повернула порожню відповідь.", 502);
+  }
+
+  return trimmedAnswer;
 }

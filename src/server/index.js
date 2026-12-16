@@ -3,13 +3,14 @@ import {
   TICKET_STATUSES,
   validateTicketInput,
 } from "./models/ticket.js";
+import { getTickets } from "./repositories/ticketRepository.js";
 import {
   createTicket,
   deleteTicket,
-  getTickets,
   updateTicket,
-} from "./repositories/ticketRepository.js";
+} from "./services/ticketService.js";
 import { AiServiceError, classifyTicket } from "./services/aiService.js";
+import { askQuestion, reindexAllTickets } from "./services/ragService.js";
 
 const port = Number(process.env.PORT) || 3001;
 const allowedOrigins = new Set(
@@ -128,6 +129,44 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
+  if (request.method === "POST" && request.url === "/api/ai/reindex") {
+    try {
+      const processed = await reindexAllTickets();
+      sendJson(request, response, 200, { processed });
+    } catch (error) {
+      sendAiError(request, response, error, "Не вдалося переіндексувати заявки.");
+    }
+    return;
+  }
+
+  if (request.method === "POST" && request.url === "/api/ai/ask") {
+    let input;
+
+    try {
+      input = await readJson(request);
+    } catch {
+      sendJson(request, response, 400, {
+        error: "Некоректне тіло запиту. Надішліть валідний JSON.",
+      });
+      return;
+    }
+
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      sendJson(request, response, 400, {
+        error: "Надішліть запитання у полі question.",
+      });
+      return;
+    }
+
+    try {
+      const result = await askQuestion(input.question);
+      sendJson(request, response, 200, result);
+    } catch (error) {
+      sendAiError(request, response, error, "Не вдалося відповісти на запитання.");
+    }
+    return;
+  }
+
   if (request.method === "GET" && request.url === "/api/tickets") {
     try {
       const tickets = await getTickets();
@@ -228,6 +267,20 @@ const server = http.createServer(async (request, response) => {
 
   sendJson(request, response, 404, { error: "Маршрут не знайдено." });
 });
+
+function sendAiError(request, response, error, fallbackMessage) {
+  const statusCode = [400, 502, 503, 504].includes(error?.statusCode)
+    ? error.statusCode
+    : 503;
+
+  if (statusCode === 503 && error?.statusCode !== 503) {
+    console.error(error);
+  }
+
+  sendJson(request, response, statusCode, {
+    error: error?.statusCode === statusCode ? error.message : fallbackMessage,
+  });
+}
 
 server.listen(port, () => {
   console.log(`TicketFlow server is running on http://localhost:${port}`);

@@ -51,6 +51,17 @@ test("rejects title and description that exceed limits", () => {
   assert.match(result.errors.join(" "), /Опис не може перевищувати 5000 символів/);
 });
 
+test("rejects unknown ticket fields", () => {
+  const result = validateTicketInput({
+    Title: "Заявка",
+    Description: "",
+    Status: "нова",
+    IsAdmin: true,
+  });
+
+  assert.match(result.errors.join(" "), /Непідтримувані поля: IsAdmin/);
+});
+
 test("accepts valid updated ticket fields", () => {
   const result = validateTicketInput({
     Title: "Оновлена назва",

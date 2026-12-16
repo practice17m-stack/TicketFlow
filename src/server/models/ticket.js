@@ -29,12 +29,24 @@ export function sortTicketsByStatusAndNewest(tickets) {
 }
 
 export function validateTicketInput(input) {
+  const allowedFields = ["Title", "Description", "Status"];
+  const unknownFields =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? Object.keys(input).filter((field) => !allowedFields.includes(field))
+      : [];
+
   const title = typeof input?.Title === "string" ? input.Title.trim() : "";
   const description =
     typeof input?.Description === "string" ? input.Description.trim() : "";
   const status = input?.Status;
 
   const errors = [];
+
+  if (unknownFields.length > 0) {
+    errors.push(
+      `Непідтримувані поля: ${unknownFields.join(", ")}.`,
+    );
+  }
 
   if (!title) {
     errors.push("Назва є обов'язковою.");

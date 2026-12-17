@@ -30,13 +30,14 @@ export const agentToolDefinitions = [
     function: {
       name: "search_tickets",
       description:
-        "Search existing support tickets by meaning and return matching ticket IDs, titles, descriptions, and statuses.",
+        "MANDATORY FIRST TOOL CALL: Call this tool before any text answer for requests about existing tickets, printers, errors, or problems. Do not answer without this call. Put the user's problem text in query. Return matching ticket IDs, titles, descriptions, and statuses. If the result starts with Error, correct query or explain the error.",
       parameters: {
         type: "object",
         properties: {
           query: {
             type: "string",
-            description: "The support-ticket text to search for.",
+            description:
+              "Required support-ticket problem text. Copy the user's problem or issue into this field.",
           },
         },
         required: ["query"],
@@ -49,24 +50,27 @@ export const agentToolDefinitions = [
     function: {
       name: "create_ticket",
       description:
-        "Create a support ticket after validating its title, description, and status.",
+        "NEVER call this tool as the first tool in a conversation. Call it only after search_tickets when the user asked to create or find/create a ticket and no semantically similar resolved ticket was found. Do not stop after search. Pass title, description, and status. Use status \"нова\" unless the user specified another allowed status. If the result starts with Error, fix arguments or explain the validation problem. Do not call this tool for read-only requests.",
       parameters: {
         type: "object",
         properties: {
           title: {
             type: "string",
-            description: "The ticket title.",
+            description:
+              "Required ticket title. Use a non-empty string of at most 200 characters.",
             maxLength: 200,
           },
           description: {
             type: "string",
-            description: "The ticket description.",
+            description:
+              "Required ticket description. Use a string of at most 5000 characters.",
             maxLength: 5000,
           },
           status: {
             type: "string",
             enum: CREATE_STATUSES,
-            description: "The ticket status.",
+            description:
+              "Required status. Use exactly one of: \"нова\", \"в роботі\", \"вирішена\", or \"Потребує уваги\".",
           },
         },
         required: ["title", "description", "status"],
@@ -142,6 +146,7 @@ export function createAgentTools(dependencies = {}) {
     dependencies.createTicket ?? createTicketWithIndex;
   const now = dependencies.now ?? (() => new Date());
   const actions = [];
+  let searchCompleted = false;
 
   async function searchTickets(query) {
     if (typeof query !== "string" || !query.trim()) {
@@ -162,11 +167,19 @@ export function createAgentTools(dependencies = {}) {
     }
 
     if (vectorMatches.length > 0) {
-      return vectorMatches.map(normalizeTicket).filter(Boolean);
+      return {
+        tickets: vectorMatches.map(normalizeTicket).filter(Boolean),
+        next_action:
+          "Compare the ticket contents with the user's problem. If no similar resolved ticket exists and the user asked to create or find/create a ticket, call create_ticket now.",
+      };
     }
 
     const tickets = await repository.getTickets();
-    return searchRepositoryFallback(tickets, trimmedQuery);
+    return {
+      tickets: searchRepositoryFallback(tickets, trimmedQuery),
+      next_action:
+        "Compare the ticket contents with the user's problem. If no similar resolved ticket exists and the user asked to create or find/create a ticket, call create_ticket now.",
+    };
   }
 
   async function execute(name, rawArguments = {}) {
@@ -199,23 +212,29 @@ export function createAgentTools(dependencies = {}) {
         result = formatDate(now());
       } else if (name === "search_tickets") {
         result = await searchTickets(args.query);
+        searchCompleted = true;
       } else if (name === "create_ticket") {
-        const validation = validateTicketInput(
-          {
-            Title: args.title,
-            Description: args.description,
-            Status: args.status,
-          },
-          { allowedStatuses: CREATE_STATUSES },
-        );
-
-        if (validation.errors) {
-          result = `Error: ${validation.errors.join(" ")}`;
+        if (!searchCompleted) {
+          result =
+            "Error: Спочатку викликайте search_tickets, а потім create_ticket.";
         } else {
-          const ticket = await createTicket(validation.value);
-          result = {
-            ticket: normalizeTicket(ticket),
-          };
+          const validation = validateTicketInput(
+            {
+              Title: args.title,
+              Description: args.description,
+              Status: args.status,
+            },
+            { allowedStatuses: CREATE_STATUSES },
+          );
+
+          if (validation.errors) {
+            result = `Error: ${validation.errors.join(" ")}`;
+          } else {
+            const ticket = await createTicket(validation.value);
+            result = {
+              ticket: normalizeTicket(ticket),
+            };
+          }
         }
       } else {
         result = `Error: Невідомий інструмент "${String(name)}".`;

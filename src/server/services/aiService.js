@@ -5,10 +5,12 @@ import {
   TICKET_CATEGORIES,
   TICKET_PRIORITIES,
 } from "../models/ticket.js";
+import {
+  OllamaClientError,
+  requestOllama,
+} from "./ollamaClient.js";
 
-const DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434";
 const DEFAULT_OLLAMA_CHAT_MODEL = "qwen3:4b-instruct";
-const OLLAMA_TIMEOUT_MS = 150_000;
 const SYSTEM_PROMPT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../prompts/ai1-system.txt",
@@ -32,15 +34,18 @@ export class AiServiceError extends Error {
   }
 }
 
-function isTimeoutError(error) {
-  return error?.name === "TimeoutError" || error?.name === "AbortError";
-}
-
 function createOllamaError(error) {
-  if (isTimeoutError(error)) {
+  if (error instanceof OllamaClientError && error.statusCode === 504) {
     return new AiServiceError(
       "AI-модель не відповіла вчасно, спробуйте пізніше.",
       504,
+    );
+  }
+
+  if (error instanceof OllamaClientError && error.statusCode === 429) {
+    return new AiServiceError(
+      "Забагато запитів до AI, спробуйте за хвилину.",
+      429,
     );
   }
 
@@ -61,9 +66,6 @@ function validateClassification(value) {
 }
 
 async function requestChat(messages, format) {
-  const endpoint = (
-    process.env.OLLAMA_ENDPOINT || DEFAULT_OLLAMA_ENDPOINT
-  ).replace(/\/+$/, "");
   const model = process.env.OLLAMA_CHAT_MODEL || DEFAULT_OLLAMA_CHAT_MODEL;
   const body = {
     model,
@@ -79,21 +81,9 @@ async function requestChat(messages, format) {
   let response;
 
   try {
-    response = await fetch(`${endpoint}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
-      body: JSON.stringify(body),
-    });
+    response = await requestOllama("/api/chat", body);
   } catch (error) {
     throw createOllamaError(error);
-  }
-
-  if (!response.ok) {
-    throw new AiServiceError(
-      "AI-функція тимчасово недоступна, спробуйте пізніше.",
-      503,
-    );
   }
 
   let responseBody;
@@ -101,10 +91,6 @@ async function requestChat(messages, format) {
   try {
     responseBody = await response.json();
   } catch (error) {
-    if (isTimeoutError(error)) {
-      throw createOllamaError(error);
-    }
-
     throw new AiServiceError("Ollama повернула некоректну відповідь.", 502);
   }
 

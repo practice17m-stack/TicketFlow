@@ -37,7 +37,7 @@ async function removeTicketFromIndex(ticketId) {
 
 export async function createTicket(input) {
   const ticket = await createStoredTicket(input);
-  await indexTicket(ticket);
+  void indexTicket(ticket);
   return ticket;
 }
 
@@ -45,7 +45,7 @@ export async function updateTicket(id, input) {
   const ticket = await updateStoredTicket(id, input);
 
   if (ticket) {
-    await indexTicket(ticket);
+    void indexTicket(ticket);
   }
 
   return ticket;

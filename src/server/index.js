@@ -121,13 +121,16 @@ const server = http.createServer(async (request, response) => {
       sendJson(request, response, 200, classification);
     } catch (error) {
       if (error instanceof AiServiceError) {
-        sendJson(request, response, error.statusCode, { error: error.message });
+        logAiError(error);
+        sendJson(request, response, 503, {
+          error: "AI-функція тимчасово недоступна.",
+        });
         return;
       }
 
-      console.error(error);
-      sendJson(request, response, 500, {
-        error: "Не вдалося класифікувати заявку.",
+      logAiError(error);
+      sendJson(request, response, 503, {
+        error: "AI-функція тимчасово недоступна.",
       });
     }
     return;
@@ -201,15 +204,16 @@ const server = http.createServer(async (request, response) => {
       sendJson(request, response, 200, result);
     } catch (error) {
       if (error instanceof AgentServiceError) {
-        sendJson(request, response, error.statusCode, {
-          error: error.message,
+        logAiError(error);
+        sendJson(request, response, 503, {
+          error: "AI-функція тимчасово недоступна.",
         });
         return;
       }
 
-      console.error(error);
-      sendJson(request, response, 500, {
-        error: "Не вдалося виконати запит AI-агента.",
+      logAiError(error);
+      sendJson(request, response, 503, {
+        error: "AI-функція тимчасово недоступна.",
       });
     }
     return;
@@ -316,17 +320,17 @@ const server = http.createServer(async (request, response) => {
   sendJson(request, response, 404, { error: "Маршрут не знайдено." });
 });
 
+function logAiError(error) {
+  console.error("AI request failed", {
+    errorType: error?.name ?? "UnknownError",
+    statusCode: error?.statusCode,
+  });
+}
+
 function sendAiError(request, response, error, fallbackMessage) {
-  const statusCode = [400, 502, 503, 504].includes(error?.statusCode)
-    ? error.statusCode
-    : 503;
-
-  if (statusCode === 503 && error?.statusCode !== 503) {
-    console.error(error);
-  }
-
-  sendJson(request, response, statusCode, {
-    error: error?.statusCode === statusCode ? error.message : fallbackMessage,
+  logAiError(error);
+  sendJson(request, response, 503, {
+    error: fallbackMessage,
   });
 }
 

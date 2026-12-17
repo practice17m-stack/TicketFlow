@@ -1,8 +1,10 @@
 export const EMBEDDING_DIMENSIONS = 768;
 
-const DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434";
 const DEFAULT_OLLAMA_EMBEDDING_MODEL = "embeddinggemma";
-const OLLAMA_TIMEOUT_MS = 120_000;
+import {
+  OllamaClientError,
+  requestOllama,
+} from "./ollamaClient.js";
 
 export class EmbeddingServiceError extends Error {
   constructor(message, statusCode) {
@@ -12,44 +14,32 @@ export class EmbeddingServiceError extends Error {
   }
 }
 
-function isTimeoutError(error) {
-  return error?.name === "TimeoutError" || error?.name === "AbortError";
-}
-
 export async function embedText(text) {
   if (typeof text !== "string" || !text.trim()) {
     throw new EmbeddingServiceError("Текст для embedding не може бути порожнім.", 400);
   }
 
-  const endpoint = (
-    process.env.OLLAMA_ENDPOINT || DEFAULT_OLLAMA_ENDPOINT
-  ).replace(/\/+$/, "");
   const model =
     process.env.OLLAMA_EMBEDDING_MODEL || DEFAULT_OLLAMA_EMBEDDING_MODEL;
   let response;
 
   try {
-    response = await fetch(`${endpoint}/api/embed`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
-      body: JSON.stringify({ model, input: text }),
-    });
+    response = await requestOllama("/api/embed", { model, input: text });
   } catch (error) {
-    if (isTimeoutError(error)) {
+    if (error instanceof OllamaClientError && error.statusCode === 504) {
       throw new EmbeddingServiceError(
         "Створення embedding перевищило час очікування.",
         504,
       );
     }
 
-    throw new EmbeddingServiceError(
-      "Сервіс Ollama для embedding тимчасово недоступний.",
-      503,
-    );
-  }
+    if (error instanceof OllamaClientError && error.statusCode === 429) {
+      throw new EmbeddingServiceError(
+        "Забагато запитів до Ollama, спробуйте за хвилину.",
+        429,
+      );
+    }
 
-  if (!response.ok) {
     throw new EmbeddingServiceError(
       "Сервіс Ollama для embedding тимчасово недоступний.",
       503,
@@ -61,13 +51,6 @@ export async function embedText(text) {
   try {
     responseBody = await response.json();
   } catch (error) {
-    if (isTimeoutError(error)) {
-      throw new EmbeddingServiceError(
-        "Створення embedding перевищило час очікування.",
-        504,
-      );
-    }
-
     throw new EmbeddingServiceError(
       "Ollama повернула некоректну відповідь для embedding.",
       502,

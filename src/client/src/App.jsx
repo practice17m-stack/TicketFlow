@@ -155,39 +155,6 @@ function App() {
       return;
     }
 
-    async function handleAgent(event) {
-      event.preventDefault();
-      setAgentError("");
-      setAgentResult(null);
-
-      if (!agentRequest.trim()) {
-        setAgentError("Введіть запит до AI-агента.");
-        return;
-      }
-
-      setIsRunningAgent(true);
-
-      try {
-        const result = await requestJson(
-          "/api/ai/agent",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ text: agentRequest }),
-          },
-          "Не вдалося виконати запит AI-агента. Перевірте доступність Ollama.",
-        );
-        setAgentResult(result);
-        await loadTickets();
-      } catch (agentRequestError) {
-        setAgentError(agentRequestError.message);
-      } finally {
-        setIsRunningAgent(false);
-      }
-    }
-
     setIsAsking(true);
 
     try {
@@ -207,6 +174,39 @@ function App() {
       setRagError(askError.message);
     } finally {
       setIsAsking(false);
+    }
+  }
+
+  async function handleAgent(event) {
+    event.preventDefault();
+    setAgentError("");
+    setAgentResult(null);
+
+    if (!agentRequest.trim()) {
+      setAgentError("Введіть запит до AI-агента.");
+      return;
+    }
+
+    setIsRunningAgent(true);
+
+    try {
+      const result = await requestJson(
+        "/api/ai/agent",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ text: agentRequest }),
+        },
+        "Не вдалося виконати запит AI-агента. Перевірте доступність Ollama.",
+      );
+      setAgentResult(result);
+      await loadTickets();
+    } catch (agentRequestError) {
+      setAgentError(agentRequestError.message);
+    } finally {
+      setIsRunningAgent(false);
     }
   }
 

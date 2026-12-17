@@ -45,7 +45,7 @@ export function sortTicketsByStatusAndNewest(tickets) {
   });
 }
 
-export function validateTicketInput(input) {
+export function validateTicketInput(input, options = {}) {
   const allowedFields = [
     "Title",
     "Description",
@@ -62,6 +62,7 @@ export function validateTicketInput(input) {
   const description =
     typeof input?.Description === "string" ? input.Description.trim() : "";
   const status = input?.Status;
+  const allowedStatuses = options.allowedStatuses ?? TICKET_STATUSES;
   const category =
     input?.Category === undefined ? "general" : input.Category;
   const priority = input?.Priority === undefined ? "low" : input.Priority;
@@ -88,8 +89,12 @@ export function validateTicketInput(input) {
     );
   }
 
-  if (!TICKET_STATUSES.includes(status)) {
-    errors.push('Статус має бути одним зі значень: "нова", "в роботі", "вирішена".');
+  if (!allowedStatuses.includes(status)) {
+    errors.push(
+      `Статус має бути одним зі значень: ${allowedStatuses
+        .map((value) => `"${value}"`)
+        .join(", ")}.`,
+    );
   }
 
   if (!TICKET_CATEGORIES.includes(category)) {

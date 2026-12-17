@@ -9,6 +9,10 @@ import {
   OllamaClientError,
   requestOllama,
 } from "./ollamaClient.js";
+import {
+  extractTokenCounts,
+  logModelCall,
+} from "./modelLogger.js";
 
 const DEFAULT_OLLAMA_CHAT_MODEL = "qwen3:4b-instruct";
 const SYSTEM_PROMPT_PATH = resolve(
@@ -65,7 +69,12 @@ function validateClassification(value) {
   );
 }
 
-async function requestChat(messages, format) {
+async function requestChat(
+  messages,
+  format,
+  feature = "ai-1",
+  logger = console,
+) {
   const model = process.env.OLLAMA_CHAT_MODEL || DEFAULT_OLLAMA_CHAT_MODEL;
   const body = {
     model,
@@ -79,30 +88,59 @@ async function requestChat(messages, format) {
   }
 
   let response;
-
-  try {
-    response = await requestOllama("/api/chat", body);
-  } catch (error) {
-    throw createOllamaError(error);
-  }
-
   let responseBody;
+  let inputTokens = null;
+  let outputTokens = null;
+  let status = "success";
+  const startedAt = Date.now();
 
   try {
-    responseBody = await response.json();
+    try {
+      response = await requestOllama("/api/chat", body);
+    } catch (error) {
+      throw createOllamaError(error);
+    }
+
+    try {
+      responseBody = await response.json();
+    } catch {
+      throw new AiServiceError(
+        "Ollama повернула некоректну відповідь.",
+        502,
+      );
+    }
+    const tokenCounts = extractTokenCounts(responseBody);
+    inputTokens = tokenCounts.inputTokens;
+    outputTokens = tokenCounts.outputTokens;
+
+    const content = responseBody?.message?.content;
+    if (typeof content !== "string") {
+      throw new AiServiceError("Ollama повернула некоректну відповідь.", 502);
+    }
+
+    return content;
   } catch (error) {
-    throw new AiServiceError("Ollama повернула некоректну відповідь.", 502);
+    status = "error";
+    throw error;
+  } finally {
+    logModelCall(
+      {
+        feature,
+        durationMs: Date.now() - startedAt,
+        inputTokens,
+        outputTokens,
+        status,
+      },
+      logger,
+    );
   }
-
-  const content = responseBody?.message?.content;
-  if (typeof content !== "string") {
-    throw new AiServiceError("Ollama повернула некоректну відповідь.", 502);
-  }
-
-  return content;
 }
 
-export async function classifyTicket(ticketText) {
+export async function classifyTicket(
+  ticketText,
+  feature = "ai-1",
+  logger = console,
+) {
   let systemPrompt;
 
   try {
@@ -117,6 +155,8 @@ export async function classifyTicket(ticketText) {
       { role: "user", content: ticketText },
     ],
     classificationSchema,
+    feature,
+    logger,
   );
   let classification;
 
@@ -139,7 +179,12 @@ export async function classifyTicket(ticketText) {
   };
 }
 
-export async function generateAnswer(systemPrompt, userPrompt) {
+export async function generateAnswer(
+  systemPrompt,
+  userPrompt,
+  feature = "ai-2",
+  logger = console,
+) {
   if (
     typeof systemPrompt !== "string" ||
     !systemPrompt.trim() ||
@@ -157,6 +202,9 @@ export async function generateAnswer(systemPrompt, userPrompt) {
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
+    undefined,
+    feature,
+    logger,
   );
   const trimmedAnswer = answer.trim();
 

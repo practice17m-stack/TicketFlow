@@ -36,6 +36,7 @@ async function withMockedOllama(mockFetch, callback) {
 
 test("requests and validates a 768-dimensional Ollama embedding", async () => {
   const embedding = Array(EMBEDDING_DIMENSIONS).fill(0.25);
+  const logEntries = [];
 
   await withMockedOllama(async (url, options) => {
     assert.equal(url, "http://ollama.test/api/embed");
@@ -47,11 +48,27 @@ test("requests and validates a 768-dimensional Ollama embedding", async () => {
 
     return {
       ok: true,
-      json: async () => ({ embeddings: [embedding] }),
+      json: async () => ({
+        embeddings: [embedding],
+        usage: { input_tokens: 15, output_tokens: 0 },
+      }),
     };
   }, async () => {
-    assert.deepEqual(await embedText("TicketFlow support request"), embedding);
+    assert.deepEqual(
+      await embedText("TicketFlow support request", "embedding", {
+        info(value) {
+          logEntries.push(JSON.parse(value));
+        },
+      }),
+      embedding,
+    );
   });
+
+  assert.equal(logEntries.length, 1);
+  assert.equal(logEntries[0].feature, "embedding");
+  assert.equal(logEntries[0].inputTokens, 15);
+  assert.equal(logEntries[0].outputTokens, 0);
+  assert.equal(logEntries[0].status, "success");
 });
 
 test("rejects an embedding with the wrong dimensions", async () => {

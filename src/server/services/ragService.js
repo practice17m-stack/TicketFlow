@@ -50,7 +50,7 @@ export async function askQuestion(question) {
     );
   }
 
-  const embedding = await embedText(question.trim());
+  const embedding = await embedText(question.trim(), "ai-2");
   const matches = await searchSimilar(embedding, SEARCH_TOP_K);
   const context = matches
     .map((match, index) => `[${index + 1}] ${match.content}`)
@@ -62,7 +62,7 @@ export async function askQuestion(question) {
     "QUESTION:",
     question.trim(),
   ].join("\n");
-  const answer = await generateAnswer(systemPrompt, userPrompt);
+  const answer = await generateAnswer(systemPrompt, userPrompt, "ai-2");
 
   return {
     answer,

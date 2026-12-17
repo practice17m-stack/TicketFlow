@@ -6,6 +6,10 @@ import {
   OllamaClientError,
   requestOllama,
 } from "./ollamaClient.js";
+import {
+  extractTokenCounts,
+  logModelCall,
+} from "./modelLogger.js";
 
 const DEFAULT_OLLAMA_CHAT_MODEL = "qwen3:4b-instruct";
 const MAX_ITERATIONS = 5;
@@ -46,6 +50,8 @@ function createOllamaError(error) {
 async function requestChat(messages, tools, fetchImpl) {
   const model = process.env.OLLAMA_CHAT_MODEL || DEFAULT_OLLAMA_CHAT_MODEL;
   let response;
+  let responseBody;
+  const startedAt = Date.now();
 
   try {
     response = await requestOllama(
@@ -63,8 +69,6 @@ async function requestChat(messages, tools, fetchImpl) {
     throw createOllamaError(error);
   }
 
-  let responseBody;
-
   try {
     responseBody = await response.json();
   } catch (error) {
@@ -76,7 +80,11 @@ async function requestChat(messages, tools, fetchImpl) {
     throw new AgentServiceError("Ollama повернула некоректну відповідь.", 502);
   }
 
-  return message;
+  return {
+    message,
+    durationMs: Date.now() - startedAt,
+    ...extractTokenCounts(responseBody),
+  };
 }
 
 export async function runAgent(requestText, options = {}) {
@@ -97,61 +105,106 @@ export async function runAgent(requestText, options = {}) {
 
   const toolRegistry = options.toolRegistry ?? createAgentTools();
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const feature = options.feature ?? "ai-3";
+  const logger = options.logger ?? console;
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: requestText.trim() },
   ];
 
-  for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
-    const message = await requestChat(
-      messages,
-      toolRegistry.definitions,
-      fetchImpl,
-    );
-    const toolCalls = message.tool_calls;
+  let status = "success";
+  let durationMs = 0;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let hasTokenCounts = true;
 
-    if (Array.isArray(toolCalls) && toolCalls.length > 0) {
-      messages.push({
-        role: "assistant",
-        content: typeof message.content === "string" ? message.content : "",
-        tool_calls: toolCalls,
-      });
+  try {
+    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
+      const stepStartedAt = Date.now();
+      let result;
 
-      for (const toolCall of toolCalls) {
-        const name = toolCall?.function?.name;
-        const args = toolCall?.function?.arguments ?? {};
-        let toolResult;
-
-        try {
-          toolResult = await toolRegistry.execute(name, args);
-        } catch (error) {
-          toolResult = `Error: ${
-            error?.message ?? "Не вдалося виконати інструмент."
-          }`;
-        }
-
-        messages.push({
-          role: "tool",
-          content: String(toolResult),
-        });
+      try {
+        result = await requestChat(
+          messages,
+          toolRegistry.definitions,
+          fetchImpl,
+        );
+      } catch (error) {
+        durationMs += Date.now() - stepStartedAt;
+        throw error;
       }
 
-      continue;
-    }
+      durationMs += Date.now() - stepStartedAt;
+      if (result.inputTokens === null || result.outputTokens === null) {
+        hasTokenCounts = false;
+      } else {
+        inputTokens += result.inputTokens;
+        outputTokens += result.outputTokens;
+      }
 
-    if (typeof message.content !== "string" || !message.content.trim()) {
-      throw new AgentServiceError("AI-модель повернула порожню відповідь.", 502);
+      const message = result.message;
+      const toolCalls = message.tool_calls;
+
+      if (Array.isArray(toolCalls) && toolCalls.length > 0) {
+        messages.push({
+          role: "assistant",
+          content: typeof message.content === "string" ? message.content : "",
+          tool_calls: toolCalls,
+        });
+
+        for (const toolCall of toolCalls) {
+          const name = toolCall?.function?.name;
+          const args = toolCall?.function?.arguments ?? {};
+          let toolResult;
+
+          try {
+            toolResult = await toolRegistry.execute(name, args);
+          } catch (error) {
+            toolResult = `Error: ${
+              error?.message ?? "Не вдалося виконати інструмент."
+            }`;
+          }
+
+          messages.push({
+            role: "tool",
+            content: String(toolResult),
+          });
+        }
+
+        continue;
+      }
+
+      if (typeof message.content !== "string" || !message.content.trim()) {
+        throw new AgentServiceError(
+          "AI-модель повернула порожню відповідь.",
+          502,
+        );
+      }
+
+      return {
+        answer: message.content.trim(),
+        actions: [...toolRegistry.actions],
+      };
     }
 
     return {
-      answer: message.content.trim(),
+      answer:
+        "Досягнуто ліміт із 5 ітерацій. Запит не вдалося завершити повністю.",
       actions: [...toolRegistry.actions],
     };
+  } catch (error) {
+    status = "error";
+    throw error;
+  } finally {
+    logModelCall(
+      {
+        feature,
+        durationMs,
+        inputTokens: hasTokenCounts ? inputTokens : null,
+        outputTokens: hasTokenCounts ? outputTokens : null,
+        status,
+      },
+      logger,
+    );
   }
-
-  return {
-    answer:
-      "Досягнуто ліміт із 5 ітерацій. Запит не вдалося завершити повністю.",
-    actions: [...toolRegistry.actions],
-  };
 }

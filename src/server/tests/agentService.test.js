@@ -31,6 +31,7 @@ test("runs tool calls and continues until the model returns text", async () => {
     fetchImpl: async (_url, options) => {
       requestCount += 1;
       const body = JSON.parse(options.body);
+      assert.equal(body.options.num_predict, 500);
 
       if (requestCount === 1) {
         assert.equal(body.tools[0].function.name, "get_today");

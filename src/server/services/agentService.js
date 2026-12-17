@@ -55,7 +55,7 @@ async function requestChat(messages, tools, fetchImpl) {
         messages,
         tools,
         stream: false,
-        options: { temperature: 0.2 },
+        options: { temperature: 0.2, num_predict: 500 },
       },
       { fetchImpl },
     );

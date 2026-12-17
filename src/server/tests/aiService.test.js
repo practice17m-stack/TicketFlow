@@ -42,6 +42,7 @@ test("classifies ticket text using Ollama structured output", async () => {
     assert.equal(requestBody.model, "test-model");
     assert.equal(requestBody.stream, false);
     assert.equal(requestBody.options.temperature, 0.2);
+    assert.equal(requestBody.options.num_predict, 500);
     assert.deepEqual(requestBody.format.required, ["category", "priority"]);
     assert.equal(requestBody.messages[1].content, "Не працює вхід");
 

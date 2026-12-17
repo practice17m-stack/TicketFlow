@@ -5,6 +5,7 @@ import { getTickets } from "../repositories/ticketRepository.js";
 import { generateAnswer } from "./aiService.js";
 import { embedText } from "./embeddingService.js";
 import { reindexTickets, searchSimilar } from "./vectorStore.js";
+import { wrapPromptData } from "./promptData.js";
 
 const SYSTEM_PROMPT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -50,19 +51,16 @@ export async function askQuestion(question) {
     );
   }
 
-  const embedding = await embedText(question.trim());
+  const embedding = await embedText(question.trim(), "ai-2");
   const matches = await searchSimilar(embedding, SEARCH_TOP_K);
   const context = matches
     .map((match, index) => `[${index + 1}] ${match.content}`)
     .join("\n\n");
   const userPrompt = [
-    "CONTEXT:",
-    context || "(no indexed ticket fragments)",
-    "",
-    "QUESTION:",
-    question.trim(),
+    wrapPromptData("context", context || "(no indexed ticket fragments)"),
+    wrapPromptData("question", question.trim()),
   ].join("\n");
-  const answer = await generateAnswer(systemPrompt, userPrompt);
+  const answer = await generateAnswer(systemPrompt, userPrompt, "ai-2");
 
   return {
     answer,

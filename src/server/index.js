@@ -15,8 +15,28 @@ import {
   runAgent,
 } from "./services/agentService.js";
 import { askQuestion, reindexAllTickets } from "./services/ragService.js";
+import {
+  MAX_QUESTION_LENGTH,
+  MAX_TICKET_TEXT_LENGTH,
+  validateAiText,
+} from "./services/aiRequestLimits.js";
+import { createRateLimiter } from "./services/rateLimiter.js";
+import {
+  isAi1EvaluationAvailable,
+  runAi1Evaluation,
+} from "./services/ai1Evaluation.js";
 
 const port = Number(process.env.PORT) || 3001;
+const aiRateLimiter = createRateLimiter({
+  limit: 10,
+  windowMs: 60_000,
+});
+const aiEndpointPaths = new Set([
+  "/api/ai/classify-ticket",
+  "/api/ai/reindex",
+  "/api/ai/ask",
+  "/api/ai/agent",
+]);
 const allowedOrigins = new Set(
   (process.env.ALLOWED_ORIGINS ??
     "http://localhost:5173,http://127.0.0.1:5173")
@@ -30,7 +50,7 @@ function getAllowedOrigin(request) {
   return origin && allowedOrigins.has(origin) ? origin : null;
 }
 
-function sendJson(request, response, statusCode, body) {
+function sendJson(request, response, statusCode, body, headers = {}) {
   const allowedOrigin = getAllowedOrigin(request);
   response.writeHead(statusCode, {
     ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
@@ -38,6 +58,7 @@ function sendJson(request, response, statusCode, body) {
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Content-Type": "application/json; charset=utf-8",
+    ...headers,
   });
   response.end(JSON.stringify(body));
 }
@@ -74,6 +95,48 @@ const server = http.createServer(async (request, response) => {
   if (request.method === "GET" && request.url === "/api/ticket-statuses") {
     sendJson(request, response, 200, [...TICKET_STATUSES]);
     return;
+  }
+
+  if (
+    request.method === "GET" &&
+    request.url === "/api/dev/ai1-evaluation"
+  ) {
+    if (!isAi1EvaluationAvailable(process.env.NODE_ENV)) {
+      sendJson(request, response, 404, { error: "Маршрут не знайдено." });
+      return;
+    }
+
+    try {
+      const report = await runAi1Evaluation();
+      sendJson(request, response, 200, report);
+    } catch (error) {
+      console.error("AI-1 evaluation failed", {
+        errorType: error?.name ?? "UnknownError",
+      });
+      sendJson(request, response, 503, {
+        error: "Не вдалося запустити оцінювання AI-1.",
+      });
+    }
+    return;
+  }
+
+  if (
+    request.method === "POST" &&
+    aiEndpointPaths.has(request.url)
+  ) {
+    const clientKey = request.socket.remoteAddress ?? "unknown";
+    const rateLimit = aiRateLimiter(clientKey);
+
+    if (!rateLimit.allowed) {
+      sendJson(
+        request,
+        response,
+        429,
+        { error: "Забагато запитів, спробуйте за хвилину" },
+        { "Retry-After": "60" },
+      );
+      return;
+    }
   }
 
   if (
@@ -116,18 +179,34 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    const textValidation = validateAiText(
+      text,
+      MAX_TICKET_TEXT_LENGTH,
+      "Текст заявки",
+    );
+
+    if (textValidation.error) {
+      sendJson(request, response, 400, {
+        error: textValidation.error,
+      });
+      return;
+    }
+
     try {
-      const classification = await classifyTicket(text);
+      const classification = await classifyTicket(textValidation.value);
       sendJson(request, response, 200, classification);
     } catch (error) {
       if (error instanceof AiServiceError) {
-        sendJson(request, response, error.statusCode, { error: error.message });
+        logAiError(error);
+        sendJson(request, response, 503, {
+          error: "AI-функція тимчасово недоступна.",
+        });
         return;
       }
 
-      console.error(error);
-      sendJson(request, response, 500, {
-        error: "Не вдалося класифікувати заявку.",
+      logAiError(error);
+      sendJson(request, response, 503, {
+        error: "AI-функція тимчасово недоступна.",
       });
     }
     return;
@@ -162,8 +241,21 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    const questionValidation = validateAiText(
+      input.question,
+      MAX_QUESTION_LENGTH,
+      "Запитання",
+    );
+
+    if (questionValidation.error) {
+      sendJson(request, response, 400, {
+        error: questionValidation.error,
+      });
+      return;
+    }
+
     try {
-      const result = await askQuestion(input.question);
+      const result = await askQuestion(questionValidation.value);
       sendJson(request, response, 200, result);
     } catch (error) {
       sendAiError(request, response, error, "Не вдалося відповісти на запитання.");
@@ -196,20 +288,34 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    const requestValidation = validateAiText(
+      input.text,
+      MAX_QUESTION_LENGTH,
+      "Текст запиту",
+    );
+
+    if (requestValidation.error) {
+      sendJson(request, response, 400, {
+        error: requestValidation.error,
+      });
+      return;
+    }
+
     try {
-      const result = await runAgent(input.text);
+      const result = await runAgent(requestValidation.value);
       sendJson(request, response, 200, result);
     } catch (error) {
       if (error instanceof AgentServiceError) {
-        sendJson(request, response, error.statusCode, {
-          error: error.message,
+        logAiError(error);
+        sendJson(request, response, 503, {
+          error: "AI-функція тимчасово недоступна.",
         });
         return;
       }
 
-      console.error(error);
-      sendJson(request, response, 500, {
-        error: "Не вдалося виконати запит AI-агента.",
+      logAiError(error);
+      sendJson(request, response, 503, {
+        error: "AI-функція тимчасово недоступна.",
       });
     }
     return;
@@ -316,17 +422,17 @@ const server = http.createServer(async (request, response) => {
   sendJson(request, response, 404, { error: "Маршрут не знайдено." });
 });
 
+function logAiError(error) {
+  console.error("AI request failed", {
+    errorType: error?.name ?? "UnknownError",
+    statusCode: error?.statusCode,
+  });
+}
+
 function sendAiError(request, response, error, fallbackMessage) {
-  const statusCode = [400, 502, 503, 504].includes(error?.statusCode)
-    ? error.statusCode
-    : 503;
-
-  if (statusCode === 503 && error?.statusCode !== 503) {
-    console.error(error);
-  }
-
-  sendJson(request, response, statusCode, {
-    error: error?.statusCode === statusCode ? error.message : fallbackMessage,
+  logAiError(error);
+  sendJson(request, response, 503, {
+    error: fallbackMessage,
   });
 }
 

@@ -5,10 +5,17 @@ import {
   TICKET_CATEGORIES,
   TICKET_PRIORITIES,
 } from "../models/ticket.js";
+import {
+  OllamaClientError,
+  requestOllama,
+} from "./ollamaClient.js";
+import {
+  extractTokenCounts,
+  logModelCall,
+} from "./modelLogger.js";
+import { wrapPromptData } from "./promptData.js";
 
-const DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434";
 const DEFAULT_OLLAMA_CHAT_MODEL = "qwen3:4b-instruct";
-const OLLAMA_TIMEOUT_MS = 150_000;
 const SYSTEM_PROMPT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../prompts/ai1-system.txt",
@@ -32,15 +39,18 @@ export class AiServiceError extends Error {
   }
 }
 
-function isTimeoutError(error) {
-  return error?.name === "TimeoutError" || error?.name === "AbortError";
-}
-
 function createOllamaError(error) {
-  if (isTimeoutError(error)) {
+  if (error instanceof OllamaClientError && error.statusCode === 504) {
     return new AiServiceError(
       "AI-модель не відповіла вчасно, спробуйте пізніше.",
       504,
+    );
+  }
+
+  if (error instanceof OllamaClientError && error.statusCode === 429) {
+    return new AiServiceError(
+      "Забагато запитів до AI, спробуйте за хвилину.",
+      429,
     );
   }
 
@@ -60,16 +70,18 @@ function validateClassification(value) {
   );
 }
 
-async function requestChat(messages, format) {
-  const endpoint = (
-    process.env.OLLAMA_ENDPOINT || DEFAULT_OLLAMA_ENDPOINT
-  ).replace(/\/+$/, "");
+async function requestChat(
+  messages,
+  format,
+  feature = "ai-1",
+  logger = console,
+) {
   const model = process.env.OLLAMA_CHAT_MODEL || DEFAULT_OLLAMA_CHAT_MODEL;
   const body = {
     model,
     messages,
     stream: false,
-    options: { temperature: 0.2 },
+    options: { temperature: 0.2, num_predict: 500 },
   };
 
   if (format) {
@@ -77,46 +89,59 @@ async function requestChat(messages, format) {
   }
 
   let response;
-
-  try {
-    response = await fetch(`${endpoint}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
-      body: JSON.stringify(body),
-    });
-  } catch (error) {
-    throw createOllamaError(error);
-  }
-
-  if (!response.ok) {
-    throw new AiServiceError(
-      "AI-функція тимчасово недоступна, спробуйте пізніше.",
-      503,
-    );
-  }
-
   let responseBody;
+  let inputTokens = null;
+  let outputTokens = null;
+  let status = "success";
+  const startedAt = Date.now();
 
   try {
-    responseBody = await response.json();
-  } catch (error) {
-    if (isTimeoutError(error)) {
+    try {
+      response = await requestOllama("/api/chat", body);
+    } catch (error) {
       throw createOllamaError(error);
     }
 
-    throw new AiServiceError("Ollama повернула некоректну відповідь.", 502);
-  }
+    try {
+      responseBody = await response.json();
+    } catch {
+      throw new AiServiceError(
+        "Ollama повернула некоректну відповідь.",
+        502,
+      );
+    }
+    const tokenCounts = extractTokenCounts(responseBody);
+    inputTokens = tokenCounts.inputTokens;
+    outputTokens = tokenCounts.outputTokens;
 
-  const content = responseBody?.message?.content;
-  if (typeof content !== "string") {
-    throw new AiServiceError("Ollama повернула некоректну відповідь.", 502);
-  }
+    const content = responseBody?.message?.content;
+    if (typeof content !== "string") {
+      throw new AiServiceError("Ollama повернула некоректну відповідь.", 502);
+    }
 
-  return content;
+    return content;
+  } catch (error) {
+    status = "error";
+    throw error;
+  } finally {
+    logModelCall(
+      {
+        feature,
+        durationMs: Date.now() - startedAt,
+        inputTokens,
+        outputTokens,
+        status,
+      },
+      logger,
+    );
+  }
 }
 
-export async function classifyTicket(ticketText) {
+export async function classifyTicket(
+  ticketText,
+  feature = "ai-1",
+  logger = console,
+) {
   let systemPrompt;
 
   try {
@@ -128,9 +153,11 @@ export async function classifyTicket(ticketText) {
   const content = await requestChat(
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: ticketText },
+      { role: "user", content: wrapPromptData("user_text", ticketText) },
     ],
     classificationSchema,
+    feature,
+    logger,
   );
   let classification;
 
@@ -153,7 +180,12 @@ export async function classifyTicket(ticketText) {
   };
 }
 
-export async function generateAnswer(systemPrompt, userPrompt) {
+export async function generateAnswer(
+  systemPrompt,
+  userPrompt,
+  feature = "ai-2",
+  logger = console,
+) {
   if (
     typeof systemPrompt !== "string" ||
     !systemPrompt.trim() ||
@@ -171,6 +203,9 @@ export async function generateAnswer(systemPrompt, userPrompt) {
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
+    undefined,
+    feature,
+    logger,
   );
   const trimmedAnswer = answer.trim();
 

@@ -35,6 +35,8 @@ async function withMockedOllama(mockFetch, callback) {
 }
 
 test("classifies ticket text using Ollama structured output", async () => {
+  const logEntries = [];
+
   await withMockedOllama(async (url, options) => {
     assert.equal(url, "http://ollama.test/api/chat");
 
@@ -42,8 +44,12 @@ test("classifies ticket text using Ollama structured output", async () => {
     assert.equal(requestBody.model, "test-model");
     assert.equal(requestBody.stream, false);
     assert.equal(requestBody.options.temperature, 0.2);
+    assert.equal(requestBody.options.num_predict, 500);
     assert.deepEqual(requestBody.format.required, ["category", "priority"]);
-    assert.equal(requestBody.messages[1].content, "Не працює вхід");
+    assert.equal(
+      requestBody.messages[1].content,
+      "<user_text>\nНе працює вхід\n</user_text>",
+    );
 
     return {
       ok: true,
@@ -51,14 +57,26 @@ test("classifies ticket text using Ollama structured output", async () => {
         message: {
           content: JSON.stringify({ category: "auth", priority: "high" }),
         },
+        prompt_eval_count: 10,
+        eval_count: 5,
       }),
     };
   }, async () => {
-    assert.deepEqual(await classifyTicket("Не працює вхід"), {
+    assert.deepEqual(await classifyTicket("Не працює вхід", "ai-1", {
+      info(value) {
+        logEntries.push(JSON.parse(value));
+      },
+    }), {
       category: "auth",
       priority: "high",
     });
   });
+
+  assert.equal(logEntries.length, 1);
+  assert.equal(logEntries[0].feature, "ai-1");
+  assert.equal(logEntries[0].inputTokens, 10);
+  assert.equal(logEntries[0].outputTokens, 5);
+  assert.equal(logEntries[0].status, "success");
 });
 
 test("rejects invalid classification values from Ollama", async () => {

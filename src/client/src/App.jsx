@@ -28,10 +28,24 @@ async function requestJson(path, options, fallbackMessage) {
   const body = await readResponseJson(response, fallbackMessage);
 
   if (!response.ok) {
-    throw new Error(body?.error ?? fallbackMessage);
+    const error = new Error(body?.error ?? fallbackMessage);
+    error.status = response.status;
+    throw error;
   }
 
   return body;
+}
+
+function getAiErrorMessage(error, fallbackMessage) {
+  if (error?.status === 503) {
+    return "AI-функція тимчасово недоступна, решта застосунку працює";
+  }
+
+  if (error?.status === 429) {
+    return "Забагато запитів, спробуйте за хвилину";
+  }
+
+  return error?.message || fallbackMessage;
 }
 
 function App() {
@@ -138,7 +152,12 @@ function App() {
       setCategory(classification.category);
       setPriority(classification.priority);
     } catch (classifyError) {
-      setError(classifyError.message);
+      setError(
+        getAiErrorMessage(
+          classifyError,
+          "Не вдалося визначити категорію та пріоритет.",
+        ),
+      );
     } finally {
       setIsClassifying(false);
     }
@@ -171,7 +190,12 @@ function App() {
       );
       setRagResult(result);
     } catch (askError) {
-      setRagError(askError.message);
+      setRagError(
+        getAiErrorMessage(
+          askError,
+          "Не вдалося отримати відповідь.",
+        ),
+      );
     } finally {
       setIsAsking(false);
     }
@@ -204,7 +228,12 @@ function App() {
       setAgentResult(result);
       await loadTickets();
     } catch (agentRequestError) {
-      setAgentError(agentRequestError.message);
+      setAgentError(
+        getAiErrorMessage(
+          agentRequestError,
+          "Не вдалося виконати запит AI-агента.",
+        ),
+      );
     } finally {
       setIsRunningAgent(false);
     }
@@ -224,7 +253,12 @@ function App() {
       );
       setReindexMessage(`Переіндексовано заявок: ${result.processed}.`);
     } catch (reindexError) {
-      setRagError(reindexError.message);
+      setRagError(
+        getAiErrorMessage(
+          reindexError,
+          "Не вдалося переіндексувати заявки.",
+        ),
+      );
     } finally {
       setIsReindexing(false);
     }

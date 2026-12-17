@@ -21,6 +21,10 @@ import {
   validateAiText,
 } from "./services/aiRequestLimits.js";
 import { createRateLimiter } from "./services/rateLimiter.js";
+import {
+  isAi1EvaluationAvailable,
+  runAi1Evaluation,
+} from "./services/ai1Evaluation.js";
 
 const port = Number(process.env.PORT) || 3001;
 const aiRateLimiter = createRateLimiter({
@@ -90,6 +94,29 @@ const server = http.createServer(async (request, response) => {
 
   if (request.method === "GET" && request.url === "/api/ticket-statuses") {
     sendJson(request, response, 200, [...TICKET_STATUSES]);
+    return;
+  }
+
+  if (
+    request.method === "GET" &&
+    request.url === "/api/dev/ai1-evaluation"
+  ) {
+    if (!isAi1EvaluationAvailable(process.env.NODE_ENV)) {
+      sendJson(request, response, 404, { error: "Маршрут не знайдено." });
+      return;
+    }
+
+    try {
+      const report = await runAi1Evaluation();
+      sendJson(request, response, 200, report);
+    } catch (error) {
+      console.error("AI-1 evaluation failed", {
+        errorType: error?.name ?? "UnknownError",
+      });
+      sendJson(request, response, 503, {
+        error: "Не вдалося запустити оцінювання AI-1.",
+      });
+    }
     return;
   }
 

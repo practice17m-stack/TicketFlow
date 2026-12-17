@@ -12,8 +12,8 @@
 
 ## AI features
 - AI-1 (MVP, готово): локальне визначення категорії та пріоритету заявки через Ollama
-- Планується: відповіді на запитання за базою вирішених заявок
-- Планується: пошук схожої вирішеної заявки з пропозицією рішення або зміна статусу на «Потребує уваги»
+- AI-2 (готово): відповіді на запитання за базою заявок через embeddings і pgvector
+- AI-3 (готово): AI-агент для пошуку заявок, перевірки дати та створення нових заявок
 
 ## Technologies
 - Client: React
@@ -94,6 +94,21 @@ PostgreSQL instance using the password chosen in your shell. Keep database
 credentials out of the repository. The server also initializes the extension
 and table when needed. Use `POST /api/ai/reindex` to index the current tickets,
 then ask questions with `POST /api/ai/ask`.
+
+## AI-3 agent
+
+AI-3 виконує запити користувача через локальну Ollama-модель
+`qwen3:4b-instruct` і обмежений набір інструментів:
+
+- `get_today` — повертає поточну дату у форматі `yyyy-MM-dd`;
+- `search_tickets(query)` — шукає схожі заявки через vector search, а якщо
+  vector store недоступний — використовує резервний пошук у репозиторії;
+- `create_ticket(title, description, status)` — перевіряє дані за правилами
+  застосунку й створює заявку, синхронізуючи vector index.
+
+Агент не має інструмента видалення заявок. Після кожного запиту UI показує
+текстову відповідь та список виконаних дій, а потім оновлює список заявок.
+Серверний endpoint — `POST /api/ai/agent` із полем `text`.
 
 ## Database migration
 

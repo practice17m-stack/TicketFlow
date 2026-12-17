@@ -60,6 +60,10 @@ function App() {
   const [isAsking, setIsAsking] = useState(false);
   const [isReindexing, setIsReindexing] = useState(false);
   const [reindexMessage, setReindexMessage] = useState("");
+  const [agentRequest, setAgentRequest] = useState("");
+  const [agentResult, setAgentResult] = useState(null);
+  const [agentError, setAgentError] = useState("");
+  const [isRunningAgent, setIsRunningAgent] = useState(false);
 
   async function loadTickets() {
     setTickets(
@@ -149,6 +153,39 @@ function App() {
     if (!ragQuestion.trim()) {
       setRagError("Введіть запитання до заявок.");
       return;
+    }
+
+    async function handleAgent(event) {
+      event.preventDefault();
+      setAgentError("");
+      setAgentResult(null);
+
+      if (!agentRequest.trim()) {
+        setAgentError("Введіть запит до AI-агента.");
+        return;
+      }
+
+      setIsRunningAgent(true);
+
+      try {
+        const result = await requestJson(
+          "/api/ai/agent",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ text: agentRequest }),
+          },
+          "Не вдалося виконати запит AI-агента. Перевірте доступність Ollama.",
+        );
+        setAgentResult(result);
+        await loadTickets();
+      } catch (agentRequestError) {
+        setAgentError(agentRequestError.message);
+      } finally {
+        setIsRunningAgent(false);
+      }
     }
 
     setIsAsking(true);
@@ -353,6 +390,56 @@ function App() {
           </button>
         </form>
         {error && <p role="alert">{error}</p>}
+      </section>
+
+      <section>
+        <h2>AI-агент TicketFlow</h2>
+        <form onSubmit={handleAgent}>
+          <label htmlFor="agent-request">Запит до агента</label>
+          <textarea
+            id="agent-request"
+            value={agentRequest}
+            onChange={(event) => setAgentRequest(event.target.value)}
+            disabled={isRunningAgent}
+          />
+          <button type="submit" disabled={isRunningAgent}>
+            {isRunningAgent ? "Агент виконує запит..." : "Виконати"}
+          </button>
+        </form>
+        {isRunningAgent && (
+          <p role="status">
+            Агент може виконувати кілька кроків локальної моделі — це може
+            тривати до хвилини.
+          </p>
+        )}
+        {agentError && <p role="alert">{agentError}</p>}
+        {agentResult && (
+          <div>
+            <h3>Відповідь агента</h3>
+            <p>{agentResult.answer}</p>
+            <h3>Виконані дії</h3>
+            {agentResult.actions.length === 0 ? (
+              <p>Інструменти не викликалися.</p>
+            ) : (
+              <ul>
+                {agentResult.actions.map((action, index) => (
+                  <li key={`${action.tool}-${index}`}>
+                    <strong>{action.tool}</strong>
+                    <p>
+                      Аргументи: {JSON.stringify(action.arguments)}
+                    </p>
+                    <p>
+                      Результат:{" "}
+                      {typeof action.result === "string"
+                        ? action.result
+                        : JSON.stringify(action.result)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </section>
 
       <section>

@@ -10,6 +10,10 @@ import {
   updateTicket,
 } from "./services/ticketService.js";
 import { AiServiceError, classifyTicket } from "./services/aiService.js";
+import {
+  AgentServiceError,
+  runAgent,
+} from "./services/agentService.js";
 import { askQuestion, reindexAllTickets } from "./services/ragService.js";
 
 const port = Number(process.env.PORT) || 3001;
@@ -163,6 +167,50 @@ const server = http.createServer(async (request, response) => {
       sendJson(request, response, 200, result);
     } catch (error) {
       sendAiError(request, response, error, "Не вдалося відповісти на запитання.");
+    }
+    return;
+  }
+
+  if (request.method === "POST" && request.url === "/api/ai/agent") {
+    let input;
+
+    try {
+      input = await readJson(request);
+    } catch {
+      sendJson(request, response, 400, {
+        error: "Некоректне тіло запиту. Надішліть валідний JSON.",
+      });
+      return;
+    }
+
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      typeof input.text !== "string" ||
+      !input.text.trim()
+    ) {
+      sendJson(request, response, 400, {
+        error: "Текст запиту не може бути порожнім.",
+      });
+      return;
+    }
+
+    try {
+      const result = await runAgent(input.text);
+      sendJson(request, response, 200, result);
+    } catch (error) {
+      if (error instanceof AgentServiceError) {
+        sendJson(request, response, error.statusCode, {
+          error: error.message,
+        });
+        return;
+      }
+
+      console.error(error);
+      sendJson(request, response, 500, {
+        error: "Не вдалося виконати запит AI-агента.",
+      });
     }
     return;
   }

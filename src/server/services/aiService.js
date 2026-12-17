@@ -13,6 +13,7 @@ import {
   extractTokenCounts,
   logModelCall,
 } from "./modelLogger.js";
+import { wrapPromptData } from "./promptData.js";
 
 const DEFAULT_OLLAMA_CHAT_MODEL = "qwen3:4b-instruct";
 const SYSTEM_PROMPT_PATH = resolve(
@@ -152,7 +153,7 @@ export async function classifyTicket(
   const content = await requestChat(
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: ticketText },
+      { role: "user", content: wrapPromptData("user_text", ticketText) },
     ],
     classificationSchema,
     feature,

@@ -10,6 +10,7 @@ import {
   extractTokenCounts,
   logModelCall,
 } from "./modelLogger.js";
+import { wrapPromptData } from "./promptData.js";
 
 const DEFAULT_OLLAMA_CHAT_MODEL = "qwen3:4b-instruct";
 const MAX_ITERATIONS = 5;
@@ -109,7 +110,10 @@ export async function runAgent(requestText, options = {}) {
   const logger = options.logger ?? console;
   const messages = [
     { role: "system", content: systemPrompt },
-    { role: "user", content: requestText.trim() },
+    {
+      role: "user",
+      content: wrapPromptData("user_request", requestText.trim()),
+    },
   ];
 
   let status = "success";
@@ -167,7 +171,7 @@ export async function runAgent(requestText, options = {}) {
 
           messages.push({
             role: "tool",
-            content: String(toolResult),
+            content: wrapPromptData("tool_result", String(toolResult)),
           });
         }
 

@@ -41,7 +41,10 @@ test("runs tool calls and continues until the model returns text", async () => {
 
       if (requestCount === 1) {
         assert.equal(body.tools[0].function.name, "get_today");
-        assert.equal(body.messages[1].content, "Яка сьогодні дата?");
+        assert.equal(
+          body.messages[1].content,
+          "<user_request>\nЯка сьогодні дата?\n</user_request>",
+        );
         return {
           ok: true,
           json: async () => ({
@@ -64,7 +67,10 @@ test("runs tool calls and continues until the model returns text", async () => {
       }
 
       assert.equal(body.messages.at(-1).role, "tool");
-      assert.equal(body.messages.at(-1).content, "2026-12-17");
+      assert.equal(
+        body.messages.at(-1).content,
+        "<tool_result>\n2026-12-17\n</tool_result>",
+      );
       return {
         ok: true,
         json: async () => ({
